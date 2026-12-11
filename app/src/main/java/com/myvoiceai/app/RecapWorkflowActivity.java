@@ -176,6 +176,15 @@ public class RecapWorkflowActivity extends Activity {
         Button editor=button("Advanced Video Editor",0xFF344665);
         LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(-1,56);ep.topMargin=2;page.addView(editor,ep);
         editor.setOnClickListener(v->startActivity(new Intent(this,EditorActivity.class)));
+        // Keep the video preview card visible; put all remaining settings and action buttons
+        // inside the independently scrollable panel beside the thumbnail.
+        while(page.getChildCount()>3){
+            View control=page.getChildAt(3);
+            page.removeViewAt(3);
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);
+            cp.bottomMargin=8;
+            quickColumn.addView(control,cp);
+        }
         scroll.addView(page);setContentView(scroll);
     }
     private interface Selected{void onSelected(int p);}
