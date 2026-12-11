@@ -22,7 +22,7 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Effect;
-import androidx.media3.effect.GaussianBlur;
+import androidx.media3.effect.GaussianBlurWithFrameOverlaid;
 import androidx.media3.effect.Brightness;
 import androidx.media3.effect.Contrast;
 import androidx.media3.effect.RgbAdjustment;
@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
     private float videoSpeed=1f, originalAudioSpeed=1f, recapSpeed=1f;
     private int voiceVolume=100;
     private float voiceSpeed=1f;
-    private float blurSigma=0f, brightness=0f, contrast=1f;
+    private float blurSigma=0f, blurCoverageX=0.4f, blurCoverageY=0.4f, brightness=0f, contrast=1f;
     private float redScale=1f, greenScale=1f, blueScale=1f;
 
     private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
@@ -172,7 +172,7 @@ public class MainActivity extends Activity {
             selectedVoiceUri=data.getData();try{getContentResolver().takePersistableUriPermission(selectedVoiceUri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
             selectedVoiceName=queryDisplayName(selectedVoiceUri);
             if(voicePlayer!=null){voicePlayer.stop();voicePlayer.clearMediaItems();}
-            Toast.makeText(this,"MP3 ရွေးပြီးပါပြီ: "+selectedVoiceName,Toast.LENGTH_LONG).show();playVoicePreview();return;
+            recapText.setText("Selected MP3 Voice: "+selectedVoiceName+"\\nVolume: "+voiceVolume+"% | Speed: "+voiceSpeed+"x");Toast.makeText(this,"MP3 ရွေးပြီးပါပြီ: "+selectedVoiceName,Toast.LENGTH_LONG).show();playVoicePreview();return;
         }
         if(requestCode==7){
             selectedVideo=data.getData();try{getContentResolver().takePersistableUriPermission(selectedVideo,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
@@ -409,7 +409,7 @@ public class MainActivity extends Activity {
     }
     private java.util.List<Effect> buildVideoEffects(){
         java.util.ArrayList<Effect> effects=new java.util.ArrayList<>();
-        if(blurSigma>0.05f)effects.add(new GaussianBlur(blurSigma));
+        if(blurSigma>0.05f)effects.add(new GaussianBlurWithFrameOverlaid(blurSigma,1f-blurCoverageX*0.9f,1f-blurCoverageY*0.9f));
         if(Math.abs(brightness)>0.001f)effects.add(new Brightness(brightness));
         if(Math.abs(contrast-1f)>0.001f)effects.add(new Contrast(contrast-1f));
         if(redScale!=1f||greenScale!=1f||blueScale!=1f)effects.add(new RgbAdjustment.Builder().setRedScale(redScale).setGreenScale(greenScale).setBlueScale(blueScale).build());
@@ -417,10 +417,12 @@ public class MainActivity extends Activity {
     }
     private void showBlurDialog(){
         LinearLayout box=new LinearLayout(this);box.setPadding(dp(18),dp(8),dp(18),dp(8));box.setOrientation(LinearLayout.VERTICAL);
-        TextView value=new TextView(this);value.setText("Blur strength: "+String.format(java.util.Locale.US,"%.1f",blurSigma));value.setTextColor(Color.WHITE);box.addView(value);
-        SeekBar bar=new SeekBar(this);bar.setMax(200);bar.setProgress(Math.round(blurSigma*10));box.addView(bar);
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int p,boolean u){blurSigma=p/10f;value.setText("Blur strength: "+String.format(java.util.Locale.US,"%.1f",blurSigma));applyVideoEffects();}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
-        new AlertDialog.Builder(this).setTitle("Blur Effect • Live Preview").setView(box).setPositiveButton("Done",null).setNegativeButton("Off",(d,w)->{blurSigma=0;applyVideoEffects();}).show();
+        addEffectSlider(box,"Blur strength",0,200,Math.round(blurSigma*10),v->{blurSigma=v/10f;applyVideoEffects();});
+        addEffectSlider(box,"Blur coverage width",0,100,Math.round(blurCoverageX*100),v->{blurCoverageX=v/100f;applyVideoEffects();});
+        addEffectSlider(box,"Blur coverage height",0,100,Math.round(blurCoverageY*100),v->{blurCoverageY=v/100f;applyVideoEffects();});
+        TextView hint=new TextView(this);hint.setText("Blur coverage အကျယ်/အမြင့်ကို ချိန်ပါ။ အလယ်ပိုင်းကြည်လင်နေပြီး အပြင်ဘက်မှာ Blur သက်ရောက်ပါမယ်။");hint.setTextColor(0xffcbd5e1);box.addView(hint);
+        ScrollView scroll=new ScrollView(this);scroll.addView(box);
+        new AlertDialog.Builder(this).setTitle("Blur Effect • Live Preview").setView(scroll).setPositiveButton("Done",null).setNegativeButton("Off",(d,w)->{blurSigma=0;applyVideoEffects();}).show();
     }
     private void showColorDialog(){
         LinearLayout box=new LinearLayout(this);box.setPadding(dp(18),dp(8),dp(18),dp(8));box.setOrientation(LinearLayout.VERTICAL);
