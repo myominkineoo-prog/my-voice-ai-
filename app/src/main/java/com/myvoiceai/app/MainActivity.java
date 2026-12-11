@@ -157,8 +157,14 @@ public class MainActivity extends Activity {
         if(requestCode==PICK_FOLDER && resultCode==RESULT_OK && data!=null && data.getData()!=null) {
             folderUri=data.getData();
             int flags=data.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            getContentResolver().takePersistableUriPermission(folderUri,flags);
-            folderText.setText("ရွေးထားသော Folder ထဲသို့ သိမ်းမည်");
+            try {
+                getContentResolver().takePersistableUriPermission(folderUri,flags);
+                folderText.setText("ရွေးထားသော Folder ထဲသို့ သိမ်းမည်");
+            } catch (SecurityException e) {
+                folderUri = null;
+                folderText.setText("Folder ခွင့်ပြုချက် မရပါ။ ပြန်ရွေးပါ။");
+                status.setText("Folder permission မရပါ။ Downloads ကို မူလအတိုင်း အသုံးပြုနိုင်သည်။");
+            }
         }
     }
     private void generateAudio() {
@@ -186,7 +192,9 @@ public class MainActivity extends Activity {
     }
     private void saveMp3(byte[] bytes,String name)throws Exception {
         if(folderUri!=null) {
-            Uri doc=DocumentsContract.createDocument(getContentResolver(),folderUri,"audio/mpeg",name);
+            String treeId = DocumentsContract.getTreeDocumentId(folderUri);
+            Uri parent = DocumentsContract.buildDocumentUriUsingTree(folderUri, treeId);
+            Uri doc=DocumentsContract.createDocument(getContentResolver(),parent,"audio/mpeg",name);
             if(doc==null)throw new IOException("ရွေးထားသော Folder ထဲ သိမ်းမရပါ။");
             try(OutputStream o=getContentResolver().openOutputStream(doc)){if(o==null)throw new IOException("ဖိုင်ဖွင့်မရပါ");o.write(bytes);}
         } else {
