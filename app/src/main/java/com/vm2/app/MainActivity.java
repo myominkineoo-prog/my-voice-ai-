@@ -349,7 +349,7 @@ public class MainActivity extends Activity {
                 float x=left+Math.min(span,player.getCurrentPosition()*scale);
                 p.setColor(0xffffcf45);p.setStrokeWidth(dp(2));c.drawLine(x,dp(15),x,dp(168),p);
                 p.setStyle(android.graphics.Paint.Style.FILL);
-                p.drawCircle(x,dp(15),dp(4),p);
+                c.drawCircle(x,dp(15),dp(4),p);
             }
             p.setColor(0xff9ca3af);p.setTextSize(dp(9));
             c.drawText("Tap timeline to move playhead  •  Split adds an edit marker",left,dp(173),p);
