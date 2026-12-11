@@ -9,6 +9,8 @@ import android.net.Uri;
 import android.graphics.Color;
 import android.view.Gravity;
 import android.view.View;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.widget.*;
 import android.provider.OpenableColumns;
 import android.content.ContentValues;
@@ -67,7 +69,7 @@ public class MainActivity extends Activity {
     private float voiceSpeed=1f;
     private float blurSigma=0f, blurCoverageX=0.4f, blurCoverageY=0.4f, brightness=0f, contrast=1f;
     private float redScale=1f, greenScale=1f, blueScale=1f;
-    private float cropAmount=0f;
+    private float cropScale=1f, cropCenterX=0f, cropCenterY=0f;
     private float outputAspect=9f/16f;
     private Spinner formatSpinner;
 
@@ -94,7 +96,16 @@ public class MainActivity extends Activity {
 
         TextView formatLabel=new TextView(this); formatLabel.setText("Video Format (ရွေးပြီးမှ Video ရွေးပါ)"); formatLabel.setTextColor(Color.WHITE); root.addView(formatLabel);
         formatSpinner=new Spinner(this);
-        ArrayAdapter<String> formatAdapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"9:16 • TikTok / Reels","16:9 • YouTube"});
+        ArrayAdapter<String> formatAdapter=new ArrayAdapter<String>(this,android.R.layout.simple_spinner_item,new String[]{"9:16 • TikTok / Reels","16:9 • YouTube"}) {
+            @Override public View getView(int position,View convertView,android.view.ViewGroup parent) {
+                TextView t=(TextView)super.getView(position,convertView,parent);
+                t.setTextColor(Color.WHITE);t.setTextSize(14);return t;
+            }
+            @Override public View getDropDownView(int position,View convertView,android.view.ViewGroup parent) {
+                TextView t=(TextView)super.getDropDownView(position,convertView,parent);
+                t.setTextColor(Color.WHITE);t.setBackgroundColor(0xff202b3b);t.setPadding(dp(12),dp(12),dp(12),dp(12));return t;
+            }
+        };
         formatSpinner.setAdapter(formatAdapter);
         formatSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){outputAspect=pos==0?9f/16f:16f/9f;applyVideoEffects();}public void onNothingSelected(android.widget.AdapterView<?> p){}});
         root.addView(formatSpinner,new LinearLayout.LayoutParams(-1,dp(44)));
@@ -103,6 +114,8 @@ public class MainActivity extends Activity {
         LinearLayout previewColumn = new LinearLayout(this); previewColumn.setOrientation(LinearLayout.VERTICAL);
         previewColumn.setBackgroundColor(Color.BLACK);
         preview = new PlayerView(this); preview.setUseController(false); preview.setShutterBackgroundColor(Color.BLACK);
+        preview.setBackgroundColor(Color.BLACK);
+        installCropGestures();
         previewColumn.addView(preview,new LinearLayout.LayoutParams(-1,dp(210)));
         info = new TextView(this); info.setText("No video selected"); info.setTextColor(Color.WHITE); info.setGravity(Gravity.CENTER);
         previewColumn.addView(info,new LinearLayout.LayoutParams(-1,dp(42)));
@@ -111,10 +124,13 @@ public class MainActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout controls = new LinearLayout(this); controls.setOrientation(LinearLayout.VERTICAL);
+        TextView gestureHint=new TextView(this);
+        gestureHint.setText("CROP: လက်တစ်ချောင်းဆွဲရွှေ့ • လက်နှစ်ချောင်း Zoom");
+        gestureHint.setTextColor(0xfffbbf24);gestureHint.setTextSize(11);
+        controls.addView(gestureHint,new LinearLayout.LayoutParams(-1,dp(34)));
+        addEffectSlider(controls,"Effect strength",0,200,0,v->{blurSigma=v/10f;applyVideoEffects();});
         controls.addView(makeButton("＋ Select Video",this::pickVideo),new LinearLayout.LayoutParams(-1,dp(46)));
         controls.addView(makeButton("♫ Select MP3 Voice",this::pickVoice),new LinearLayout.LayoutParams(-1,dp(46)));
-        controls.addView(makeButton("✂ Crop / Frame Effect",this::showCropDialog),new LinearLayout.LayoutParams(-1,dp(46)));
-        controls.addView(makeButton("Blur Effect",this::showBlurDialog),new LinearLayout.LayoutParams(-1,dp(46)));
         controls.addView(makeButton("Color Effect",this::showColorDialog),new LinearLayout.LayoutParams(-1,dp(46)));
         playButton = makeButton("▶ Play",this::togglePlayback);
         controls.addView(playButton,new LinearLayout.LayoutParams(-1,dp(50)));
@@ -424,14 +440,57 @@ public class MainActivity extends Activity {
     private void refreshMixSettings() {
         if(mixSettings!=null)mixSettings.setText("Original "+originalVolume+"% | AI Recap "+recapVolume+"% | MP3 "+voiceVolume+"%\\nVideo "+videoSpeed+"x | MP3 "+voiceSpeed+"x | Script target "+recapSpeed+"x");
     }
+    private void installCropGestures(){
+        final float[] lastX={0f},lastY={0f};
+        final boolean[] scaling={false};
+        ScaleGestureDetector detector=new ScaleGestureDetector(this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
+            @Override public boolean onScale(ScaleGestureDetector d){
+                cropScale=Math.max(1f,Math.min(4f,cropScale*d.getScaleFactor()));
+                clampCropCenter();applyVideoEffects();return true;
+            }
+            @Override public boolean onScaleBegin(ScaleGestureDetector d){scaling[0]=true;return true;}
+            @Override public void onScaleEnd(ScaleGestureDetector d){scaling[0]=false;}
+        });
+        preview.setOnTouchListener((view,event)->{
+            detector.onTouchEvent(event);
+            switch(event.getActionMasked()){
+                case MotionEvent.ACTION_DOWN:
+                    lastX[0]=event.getX();lastY[0]=event.getY();return true;
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    scaling[0]=true;return true;
+                case MotionEvent.ACTION_MOVE:
+                    if(event.getPointerCount()==1 && !detector.isInProgress() && cropScale>1.001f){
+                        float dx=event.getX()-lastX[0],dy=event.getY()-lastY[0];
+                        float half=1f/cropScale;
+                        cropCenterX-=2f*dx/Math.max(1f,view.getWidth());
+                        cropCenterY+=2f*dy/Math.max(1f,view.getHeight());
+                        clampCropCenter();applyVideoEffects();
+                    }
+                    lastX[0]=event.getX();lastY[0]=event.getY();return true;
+                case MotionEvent.ACTION_POINTER_UP:
+                    lastX[0]=event.getX(0);lastY[0]=event.getY(0);return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    scaling[0]=false;return true;
+            }
+            return true;
+        });
+    }
+    private void clampCropCenter(){
+        float half=1f/Math.max(1f,cropScale);
+        cropCenterX=Math.max(-1f+half,Math.min(1f-half,cropCenterX));
+        cropCenterY=Math.max(-1f+half,Math.min(1f-half,cropCenterY));
+    }
+
     private void applyVideoEffects(){
         if(player==null)return;
         try{
+            // Install the same effect chain used by export. ExoPlayer updates
+            // the GL effect pipeline for subsequent frames during playback.
             player.setVideoEffects(buildVideoEffects());
-            // ExoPlayer applies GL effects to newly rendered frames. Keep a
-            // selected preview moving so the user can see each slider change.
             if(selectedVideo!=null && player.getPlaybackState()==Player.STATE_READY && !player.isPlaying()){
-                player.play();
+                long position=Math.max(0,player.getCurrentPosition());
+                player.seekTo(position); // request a fresh frame while paused
             }
         }catch(Exception e){
             info.setText("Effect preview error: "+e.getMessage());
@@ -441,29 +500,17 @@ public class MainActivity extends Activity {
     private java.util.List<Effect> buildVideoEffects(){
         java.util.ArrayList<Effect> effects=new java.util.ArrayList<>();
         effects.add(Presentation.createForAspectRatio(outputAspect,Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));
-        if(cropAmount>0.001f)effects.add(new Crop(-1f+cropAmount,1f-cropAmount,-1f+cropAmount,1f-cropAmount));
+        if(cropScale>1.001f){
+            float half=1f/cropScale;
+            float cx=Math.max(-1f+half,Math.min(1f-half,cropCenterX));
+            float cy=Math.max(-1f+half,Math.min(1f-half,cropCenterY));
+            effects.add(new Crop(cx-half,cx+half,cy-half,cy+half));
+        }
         if(blurSigma>0.05f)effects.add(new GaussianBlurWithFrameOverlaid(blurSigma,1f-blurCoverageX*0.9f,1f-blurCoverageY*0.9f));
         if(Math.abs(brightness)>0.001f)effects.add(new Brightness(brightness));
         if(Math.abs(contrast-1f)>0.001f)effects.add(new Contrast(contrast-1f));
         if(redScale!=1f||greenScale!=1f||blueScale!=1f)effects.add(new RgbAdjustment.Builder().setRedScale(redScale).setGreenScale(greenScale).setBlueScale(blueScale).build());
         return effects;
-    }
-    private void showCropDialog(){
-        LinearLayout box=new LinearLayout(this);box.setPadding(dp(18),dp(8),dp(18),dp(8));box.setOrientation(LinearLayout.VERTICAL);
-        TextView note=new TextView(this);note.setText("Preview ကိုကြည့်ရင်း Crop အလျော့အတင်း ချိန်ပါ။ Play လုပ်ထားလျှင် ပြောင်းလဲမှုကို တိုက်ရိုက်မြင်နိုင်ပါမယ်။");note.setTextColor(0xffcbd5e1);box.addView(note);
-        addEffectSlider(box,"Crop amount (0–45%)",0,45,Math.round(cropAmount*100),v->{cropAmount=v/100f;applyVideoEffects();});
-        ScrollView scroll=new ScrollView(this);scroll.addView(box);
-        new AlertDialog.Builder(this).setTitle("Crop / Aspect Ratio • Live Preview").setView(scroll).setPositiveButton("Done",null).setNegativeButton("Reset",(d,w)->{cropAmount=0;applyVideoEffects();}).show();
-    }
-
-    private void showBlurDialog(){
-        LinearLayout box=new LinearLayout(this);box.setPadding(dp(18),dp(8),dp(18),dp(8));box.setOrientation(LinearLayout.VERTICAL);
-        addEffectSlider(box,"Blur strength",0,200,Math.round(blurSigma*10),v->{blurSigma=v/10f;applyVideoEffects();});
-        addEffectSlider(box,"Blur coverage width",0,100,Math.round(blurCoverageX*100),v->{blurCoverageX=v/100f;applyVideoEffects();});
-        addEffectSlider(box,"Blur coverage height",0,100,Math.round(blurCoverageY*100),v->{blurCoverageY=v/100f;applyVideoEffects();});
-        TextView hint=new TextView(this);hint.setText("Blur coverage အကျယ်/အမြင့်ကို ချိန်ပါ။ အလယ်ပိုင်းကြည်လင်နေပြီး အပြင်ဘက်မှာ Blur သက်ရောက်ပါမယ်။");hint.setTextColor(0xffcbd5e1);box.addView(hint);
-        ScrollView scroll=new ScrollView(this);scroll.addView(box);
-        new AlertDialog.Builder(this).setTitle("Blur Effect • Live Preview").setView(scroll).setPositiveButton("Done",null).setNegativeButton("Off",(d,w)->{blurSigma=0;applyVideoEffects();}).show();
     }
     private void showColorDialog(){
         LinearLayout box=new LinearLayout(this);box.setPadding(dp(18),dp(8),dp(18),dp(8));box.setOrientation(LinearLayout.VERTICAL);
