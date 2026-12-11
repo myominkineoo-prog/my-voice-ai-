@@ -17,6 +17,7 @@ import android.view.TextureView;
 import android.view.View;
 import android.widget.*;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import java.util.ArrayList;
 
 public class EditorActivity extends Activity {
@@ -42,7 +43,7 @@ public class EditorActivity extends Activity {
                 surface=new Surface(st);player=new MediaPlayer();player.setDataSource(EditorActivity.this,uri);
                 player.setSurface(surface);player.setLooping(false);
                 if(!isMain)player.setVolume(0f,0f);
-                player.setOnPreparedListener(mp->{prepared=true;duration=mp.getDuration();if(isMain){timeline.setMax(Math.max(1,duration));trimOut=duration;status.setText("မူရင်း Video အဆင်သင့်ဖြစ်ပါပြီ။");}else{status.setText(name+" Overlay အဆင်သင့်ဖြစ်ပါပြီ။");}applyLayer(this);});
+                player.setOnPreparedListener(mp->{prepared=true;duration=mp.getDuration();if(isMain){timeline.setMax(Math.max(1,duration));trimOut=duration;status.setText("မူရင်း Video အဆင်သင့်ဖြစ်ပါပြီ။");}else{status.setText(name+" Overlay အဆင်သင့်ဖြစ်ပါပြီ။");}applyLayer(this);mp.setOnInfoListener((p,what,extra)->{if(what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START){try{p.pause();}catch(Exception ignored){}return true;}return false;});try{mp.seekTo(1);mp.start();}catch(Exception ignored){}});
                 player.setOnErrorListener((mp,what,extra)->{status.setText(name+" ဖွင့်မရပါ။ အခြား Video ဖိုင်ရွေးကြည့်ပါ။");return true;});
                 player.prepareAsync();
             }catch(Exception e){status.setText(name+" ဖွင့်ရာတွင် အမှားဖြစ်နေပါသည်။");}
@@ -65,7 +66,7 @@ public class EditorActivity extends Activity {
         TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(null,Typeface.BOLD);return t;
     }
     private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);return l;}
-    private Button btn(String s){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(14);b.setMinHeight(52);b.setTextColor(Color.WHITE);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF263657));return b;}
+    private Button btn(String s){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(14);b.setMinHeight(52);b.setMinimumHeight(52);b.setTextColor(Color.WHITE);b.setTypeface(null,Typeface.BOLD);GradientDrawable bg=new GradientDrawable();bg.setColor(0xFF315080);bg.setCornerRadius(18);b.setBackground(bg);return b;}
     private void heading(LinearLayout root,String s){TextView t=text(s,15,0xFF83D9FF,true);t.setPadding(2,16,0,6);root.addView(t);}
     private LinearLayout buttonRow(LinearLayout root,Button a,Button b){LinearLayout r=new LinearLayout(this);r.setOrientation(0);r.setGravity(Gravity.CENTER);LinearLayout.LayoutParams x=new LinearLayout.LayoutParams(0,-2,1);x.setMargins(4,4,4,4);r.addView(a,x);LinearLayout.LayoutParams y=new LinearLayout.LayoutParams(0,-2,1);y.setMargins(4,4,4,4);r.addView(b,y);root.addView(r);return r;}
     private void slider(LinearLayout root,String label,SeekBar bar){TextView t=text(label,13,0xFFDCE5F7,false);root.addView(t);root.addView(bar,new LinearLayout.LayoutParams(-1,-2));}
@@ -77,18 +78,18 @@ public class EditorActivity extends Activity {
         int width=getResources().getDisplayMetrics().widthPixels;
         LinearLayout previewRow=new LinearLayout(this);previewRow.setOrientation(0);previewRow.setGravity(Gravity.CENTER_VERTICAL);
         preview=new FrameLayout(this);preview.setBackgroundColor(Color.BLACK);
-        LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(0,width*9/16,7f);previewRow.addView(preview,vp);
+        LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(0,thumbHeight,6f);previewRow.addView(preview,vp);
         ScrollView sideTools=new ScrollView(this);sideTools.setFillViewport(false);sideTools.setVerticalScrollBarEnabled(true);
         LinearLayout toolColumn=column();toolColumn.setPadding(5,4,5,4);toolColumn.setGravity(Gravity.TOP);
         Button quickMain=btn("＋ Video");Button quickOverlay=btn("＋ Overlay");Button quickPlay=btn("▶ Play");
         Button quickTrimIn=btn("IN");Button quickTrimOut=btn("OUT");
-        for(Button q:new Button[]{quickMain,quickOverlay,quickPlay,quickTrimIn,quickTrimOut}){q.setTextSize(11);q.setMinHeight(44);q.setPadding(2,2,2,2);LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-1,-2);qp.bottomMargin=5;toolColumn.addView(q,qp);}
+        for(Button q:new Button[]{quickMain,quickOverlay,quickPlay,quickTrimIn,quickTrimOut}){q.setTextSize(12);q.setMinHeight(52);q.setMinimumHeight(52);q.setPadding(3,3,3,3);q.setTextColor(Color.WHITE);q.setTypeface(null,Typeface.BOLD);LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-1,-2);qp.bottomMargin=5;toolColumn.addView(q,qp);}
         quickMain.setOnClickListener(v->pick(PICK_MAIN));quickOverlay.setOnClickListener(v->pick(PICK_OVERLAY_BASE+overlays.size()));
         quickPlay.setOnClickListener(v->togglePlayback());
         quickTrimIn.setOnClickListener(v->{if(mainLayer!=null){trimIn=mainLayer.position();status.setText("Trim IN: "+fmt(trimIn));}});
         quickTrimOut.setOnClickListener(v->{if(mainLayer!=null){trimOut=mainLayer.position();status.setText("Trim OUT: "+fmt(trimOut));}});
-        sideTools.addView(toolColumn);LinearLayout.LayoutParams stp=new LinearLayout.LayoutParams(0,width*9/16,3f);previewRow.addView(sideTools,stp);
-        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,width*9/16);pp.setMargins(0,0,0,8);root.addView(previewRow,pp);
+        sideTools.addView(toolColumn);LinearLayout.LayoutParams stp=new LinearLayout.LayoutParams(0,thumbHeight,4f);previewRow.addView(sideTools,stp);
+        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,thumbHeight);pp.setMargins(0,0,0,8);root.addView(previewRow,pp);
         heading(root,"01. VIDEO LAYERS");
         Button importMain=btn("＋ မူရင်း Video ထည့်မယ်");
         root.addView(importMain);importMain.setOnClickListener(v->pick(PICK_MAIN));
