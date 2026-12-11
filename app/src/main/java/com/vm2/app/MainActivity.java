@@ -27,6 +27,9 @@ import androidx.media3.common.util.UnstableApi;
 import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.common.audio.GainProcessor;
 import androidx.media3.common.audio.SonicAudioProcessor;
+import androidx.media3.common.audio.ChannelMixingAudioProcessor;
+import androidx.media3.common.audio.ChannelMixingMatrix;
+import androidx.media3.common.audio.ToInt16PcmAudioProcessor;
 import androidx.media3.common.audio.SpeedProvider;
 import androidx.media3.transformer.*;
 import java.util.Arrays;
@@ -182,7 +185,7 @@ public class MainActivity extends Activity {
                 File video=copyUriToCache(selectedVideo);
                 long duration=getVideoDurationMs(video);
                 if(duration<=0)throw new Exception("Video duration unavailable");
-                long targetDuration=Math.max(1000L,Math.round(duration/videoSpeed));
+                long targetDuration=Math.max(1000L,Math.round((duration/videoSpeed)*recapSpeed));
                 JSONObject file=uploadVideo(video,key);
                 String fileName=file.optString("name");
                 String fileUri=file.optString("uri");
@@ -333,13 +336,16 @@ public class MainActivity extends Activity {
 
     private TextView mixSettings;
     private void addMixControls(LinearLayout root) {
-        TextView h=new TextView(this);h.setText("MIX / SPEED SETTINGS");h.setTextColor(Color.WHITE);h.setTextSize(16);root.addView(h);
-        mixSettings=new TextView(this);mixSettings.setTextColor(0xffcbd5e1);root.addView(mixSettings);
-        addMixSlider(root,"Original Video Volume",35,0,100,v->{originalVolume=v;refreshMixSettings();});
-        addMixSlider(root,"AI Recap Volume",100,0,100,v->{recapVolume=v;refreshMixSettings();});
-        addMixSlider(root,"Video Speed",100,25,200,v->{videoSpeed=v/100f;refreshMixSettings();});
-        addMixSlider(root,"Original Audio Speed",100,50,200,v->{originalAudioSpeed=v/100f;refreshMixSettings();});
-        addMixSlider(root,"AI Recap Audio Speed",100,50,200,v->{recapSpeed=v/100f;refreshMixSettings();});
+        ScrollView settingsScroll=new ScrollView(this);
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+        TextView h=new TextView(this);h.setText("MIX / SPEED SETTINGS");h.setTextColor(Color.WHITE);h.setTextSize(16);panel.addView(h);
+        mixSettings=new TextView(this);mixSettings.setTextColor(0xffcbd5e1);panel.addView(mixSettings);
+        addMixSlider(panel,"Original Video Volume",35,0,100,v->{originalVolume=v;refreshMixSettings();});
+        addMixSlider(panel,"AI Recap Volume",100,0,100,v->{recapVolume=v;refreshMixSettings();});
+        addMixSlider(panel,"Video Speed",100,25,200,v->{videoSpeed=v/100f;refreshMixSettings();});
+        addMixSlider(panel,"Original Audio Speed",100,50,200,v->{originalAudioSpeed=v/100f;refreshMixSettings();});
+        addMixSlider(panel,"AI Recap Audio Speed",100,50,200,v->{recapSpeed=v/100f;refreshMixSettings();});
+        settingsScroll.addView(panel);root.addView(settingsScroll,new LinearLayout.LayoutParams(-1,dp(220)));
         refreshMixSettings();
     }
     private interface MixChange { void changed(int value); }
@@ -367,6 +373,13 @@ public class MainActivity extends Activity {
         SonicAudioProcessor processor=new SonicAudioProcessor();
         processor.setSpeed(speed);processor.setPitch(1f);return processor;
     }
+    private AudioProcessor channelMixer() {
+        ChannelMixingAudioProcessor mixer=new ChannelMixingAudioProcessor();
+        mixer.putChannelMixingMatrix(ChannelMixingMatrix.createForConstantPower(1,1));
+        mixer.putChannelMixingMatrix(ChannelMixingMatrix.createForConstantPower(2,1));
+        mixer.putChannelMixingMatrix(ChannelMixingMatrix.createForConstantPower(6,1));
+        return mixer;
+    }
     private SpeedProvider fixedSpeed(float speed) {
         return new SpeedProvider() {
             public float getSpeed(long presentationTimeUs){return speed;}
@@ -384,17 +397,20 @@ public class MainActivity extends Activity {
                 long outputDuration=Math.max(1000L,Math.round(sourceDuration/videoSpeed));
                 long wavDataBytes=Math.max(0,recapFile.length()-44);
                 double recapDuration=wavDataBytes/48000.0;
-                float fitSpeed=recapDuration>0?(float)(recapSpeed*recapDuration/(outputDuration/1000.0)):recapSpeed;
+                float fitSpeed=recapDuration>0?(float)(recapDuration/(outputDuration/1000.0)):1f;
                 fitSpeed=Math.max(0.25f,Math.min(4f,fitSpeed));
+                long outputDurationUs=outputDuration*1000L;
                 EditedMediaItem video=new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(source)))
-                    .setRemoveAudio(true).setSpeed(fixedSpeed(videoSpeed)).build();
+                    .setDurationUs(sourceDuration*1000L).setRemoveAudio(true).setSpeed(fixedSpeed(videoSpeed)).build();
+                long originalClipUs=Math.min(sourceDuration*1000L,Math.round(outputDurationUs*originalAudioSpeed));
                 EditedMediaItem originalAudio=new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(source)))
-                    .setRemoveVideo(true)
-                    .setEffects(new Effects(Arrays.asList(sonicProcessor(originalAudioSpeed),gainProcessor(originalVolume/100f)),Collections.emptyList()))
+                    .setDurationUs(Math.max(1L,originalClipUs)).setRemoveVideo(true)
+                    .setEffects(new Effects(Arrays.asList(new ToInt16PcmAudioProcessor(),channelMixer(),sonicProcessor(originalAudioSpeed),gainProcessor(originalVolume/100f)),Collections.emptyList()))
                     .build();
+                long voiceClipUs=Math.min(Math.max(1L,(long)(recapDuration*1000000L)),Math.max(1L,Math.round(outputDurationUs*fitSpeed)));
                 EditedMediaItem recapAudio=new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(recapFile)))
-                    .setRemoveVideo(true)
-                    .setEffects(new Effects(Arrays.asList(sonicProcessor(fitSpeed),gainProcessor(recapVolume/100f)),Collections.emptyList()))
+                    .setDurationUs(voiceClipUs).setRemoveVideo(true)
+                    .setEffects(new Effects(Arrays.asList(new ToInt16PcmAudioProcessor(),channelMixer(),sonicProcessor(fitSpeed),gainProcessor(recapVolume/100f)),Collections.emptyList()))
                     .build();
                 EditedMediaItemSequence videoSequence=EditedMediaItemSequence.withVideoFrom(Collections.singletonList(video));
                 EditedMediaItemSequence originalSequence=EditedMediaItemSequence.withAudioFrom(Collections.singletonList(originalAudio));
