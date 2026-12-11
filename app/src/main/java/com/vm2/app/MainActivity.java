@@ -478,10 +478,16 @@ public class MainActivity extends Activity {
                 long voiceDurationMs=getVideoDurationMs(voiceSource);
                 if(voiceDurationMs<=0)throw new Exception("Selected voice duration could not be read");
                 double recapDuration=voiceDurationMs/1000.0;
-                float fitSpeed=recapDuration>0?(float)(recapDuration/((outputDuration/1000.0)*voiceSpeed)):1f;
-                fitSpeed=Math.max(0.25f,Math.min(4f,fitSpeed));
-                final float exportFitSpeed=fitSpeed*voiceSpeed;
-                final int exportVoiceVolume=selectedVoiceUri!=null?voiceVolume:recapVolume;
+                final boolean usingSelectedMp3=selectedVoiceUri!=null;
+                float exportSpeed;
+                if(usingSelectedMp3) {
+                    exportSpeed=voiceSpeed;
+                } else {
+                    exportSpeed=recapDuration>0?(float)(recapDuration/(outputDuration/1000.0)):1f;
+                    exportSpeed=Math.max(0.25f,Math.min(4f,exportSpeed));
+                }
+                final float finalExportSpeed=exportSpeed;
+                final int exportVoiceVolume=usingSelectedMp3?voiceVolume:recapVolume;
                 long outputDurationUs=outputDuration*1000L;
                 EditedMediaItem video=new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(source)))
                     .setDurationUs(sourceDuration*1000L).setRemoveAudio(true).setSpeed(fixedSpeed(videoSpeed))
@@ -491,10 +497,10 @@ public class MainActivity extends Activity {
                     .setDurationUs(Math.max(1L,originalClipUs)).setRemoveVideo(true)
                     .setEffects(new Effects(Arrays.asList(new ToInt16PcmAudioProcessor(),channelMixer(),sonicProcessor(originalAudioSpeed),gainProcessor(originalVolume/100f)),Collections.emptyList()))
                     .build();
-                long voiceClipUs=Math.min(Math.max(1L,voiceDurationMs*1000L),Math.max(1L,Math.round(outputDurationUs*exportFitSpeed)));
+                long voiceClipUs=Math.min(Math.max(1L,voiceDurationMs*1000L),Math.max(1L,Math.round(outputDurationUs*finalExportSpeed)));
                 EditedMediaItem recapAudio=new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(voiceSource)))
                     .setDurationUs(voiceClipUs).setRemoveVideo(true)
-                    .setEffects(new Effects(Arrays.asList(new ToInt16PcmAudioProcessor(),channelMixer(),sonicProcessor(exportFitSpeed),gainProcessor(exportVoiceVolume/100f)),Collections.emptyList()))
+                    .setEffects(new Effects(Arrays.asList(new ToInt16PcmAudioProcessor(),channelMixer(),sonicProcessor(finalExportSpeed),gainProcessor(exportVoiceVolume/100f)),Collections.emptyList()))
                     .build();
                 EditedMediaItemSequence videoSequence=EditedMediaItemSequence.withVideoFrom(Collections.singletonList(video));
                 EditedMediaItemSequence originalSequence=EditedMediaItemSequence.withAudioFrom(Collections.singletonList(originalAudio));
