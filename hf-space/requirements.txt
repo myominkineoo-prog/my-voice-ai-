@@ -1,5 +1,0 @@
-voxcpm
-gradio>=5.0
-spaces
-soundfile
-numpy
