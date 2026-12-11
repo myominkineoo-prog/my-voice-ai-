@@ -192,7 +192,7 @@ public class MainActivity extends Activity {
             selectedName=queryDisplayName(selectedVideo);info.setText("Preparing preview…");playButton.setText("▶ Play");
             if(voicePlayer!=null)voicePlayer.pause();
             player.setVolume(originalVolume/100f);
-            player.setMediaItem(MediaItem.fromUri(selectedVideo));player.setPlaybackParameters(new PlaybackParameters(videoSpeed,1f));applyVideoEffects();player.prepare();player.play();
+            player.setMediaItem(MediaItem.fromUri(selectedVideo));player.setPlaybackParameters(new PlaybackParameters(videoSpeed,1f));applyVideoEffects();player.prepare();info.setText("Preview ready • ▶ Play All ကိုနှိပ်ပါ");
         }
     }
 
@@ -563,7 +563,7 @@ public class MainActivity extends Activity {
     private void togglePlayback(){if(selectedVideo==null){Toast.makeText(this,"အရင် Video ရွေးပါ",Toast.LENGTH_SHORT).show();return;}if(player.isPlaying()||(voicePlayer!=null&&voicePlayer.isPlaying())){pausePlayback();return;}player.setVolume(originalVolume/100f);player.setPlaybackParameters(new PlaybackParameters(videoSpeed,1f));applyVideoEffects();if(player.getPlaybackState()==Player.STATE_IDLE)player.prepare();player.play();Uri audioUri=selectedVoiceUri!=null?selectedVoiceUri:(recapFile!=null&&recapFile.exists()?Uri.fromFile(recapFile):null);if(audioUri!=null){if(voicePlayer==null){voicePlayer=new ExoPlayer.Builder(this).build();voicePlayer.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT,true);}Uri current=voicePlayer.getCurrentMediaItem()==null?null:voicePlayer.getCurrentMediaItem().localConfiguration.uri;if(!audioUri.equals(current)){voicePlayer.setMediaItem(MediaItem.fromUri(audioUri));voicePlayer.prepare();}voicePlayer.setVolume(voiceVolume/100f);voicePlayer.setPlaybackParameters(new PlaybackParameters(voiceSpeed,1f));voicePlayer.seekTo(player.getCurrentPosition());voicePlayer.play();}playButton.setText("Ⅱ Playing All");}
     private void pausePlayback(){if(player!=null)player.pause();if(voicePlayer!=null)voicePlayer.pause();if(playButton!=null)playButton.setText("▶ Play All");}
     private void stopPlayback(){if(player!=null&&selectedVideo!=null){player.pause();player.seekTo(0);}if(voicePlayer!=null){voicePlayer.pause();voicePlayer.seekTo(0);}playButton.setText("▶ Play All");}
-    private void restartPlayback(){if(player!=null&&selectedVideo!=null){player.seekTo(0);if(voicePlayer!=null)voicePlayer.seekTo(0);togglePlayback();}}
+    private void restartPlayback(){if(player!=null&&selectedVideo!=null){stopPlayback();togglePlayback();}}
     private void seekBy(long ms){if(player!=null&&selectedVideo!=null)player.seekTo(Math.max(0,player.getCurrentPosition()+ms));}
     @Override protected void onStop(){super.onStop();if(player!=null)player.pause();if(voicePlayer!=null)voicePlayer.pause();}
     @Override protected void onDestroy(){if(preview!=null)preview.setPlayer(null);if(player!=null){player.release();player=null;}if(voicePlayer!=null){voicePlayer.release();voicePlayer=null;}executor.shutdown();super.onDestroy();}
