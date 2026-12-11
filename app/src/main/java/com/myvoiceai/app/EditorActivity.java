@@ -153,6 +153,14 @@ public class EditorActivity extends Activity {
 
         status=text("မူရင်း Video ထည့်ပြီး Overlay များ ထပ်ထည့်နိုင်သည်။",12,0xFFB8C6E3,false);status.setPadding(3,16,3,8);root.addView(status);
         Button back=btn("← Recap Studio သို့ပြန်မယ်");root.addView(back);back.setOnClickListener(v->finish());
+        // Keep the preview fixed at the left; move every editor control into the scrollable right panel.
+        while(root.getChildCount()>3){
+            View control=root.getChildAt(3);
+            root.removeViewAt(3);
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);
+            cp.bottomMargin=5;
+            toolColumn.addView(control,cp);
+        }
         scroll.addView(root);setContentView(scroll);refreshLayerPicker();handler.post(tick);
     }
     private void pick(int code){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("video/*");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,code);}
