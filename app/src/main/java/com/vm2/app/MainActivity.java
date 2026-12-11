@@ -7,6 +7,7 @@ import android.os.Environment;
 import android.content.Intent;
 import android.net.Uri;
 import android.graphics.Color;
+import android.graphics.Bitmap;
 import android.view.Gravity;
 import android.view.View;
 import android.view.MotionEvent;
@@ -93,6 +94,7 @@ public class MainActivity extends Activity {
     private String selectedTextName="";
     private final java.util.ArrayList<Long> splitPoints = new java.util.ArrayList<>();
     private String activeTool = "Select";
+    private final java.util.ArrayList<Bitmap> videoThumbs = new java.util.ArrayList<>();
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -327,6 +329,23 @@ public class MainActivity extends Activity {
         startActivityForResult(i,9);
     }
 
+    private void loadVideoThumbnails(Uri uri){
+        videoThumbs.clear();refreshTimeline();
+        executor.execute(()->{
+            java.util.ArrayList<Bitmap> frames=new java.util.ArrayList<>();
+            MediaMetadataRetriever retriever=new MediaMetadataRetriever();
+            try{
+                retriever.setDataSource(this,uri);
+                long duration=Math.max(1,videoDurationMs);
+                for(int n=0;n<7;n++){
+                    Bitmap frame=retriever.getFrameAtTime((duration*n/7)*1000,MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                    if(frame!=null)frames.add(frame);
+                }
+            }catch(Exception ignored){}finally{try{retriever.release();}catch(Exception ignored){}}
+            runOnUiThread(()->{videoThumbs.clear();videoThumbs.addAll(frames);refreshTimeline();});
+        });
+    }
+
     private void refreshTimeline(){
         if(timelineView!=null)timelineView.invalidate();
     }
@@ -358,10 +377,25 @@ public class MainActivity extends Activity {
                 p.setColor(0xffd7dbe3);p.setTextSize(dp(9));c.drawText(labels[n],dp(4),y+dp(19),p);
             }
             if(selectedVideo!=null){
-                float w=Math.max(dp(8),videoDurationMs*scale);
-                p.setColor(0xff28689b);c.drawRoundRect(left,dp(22),Math.min(right,left+w),dp(53),dp(4),dp(4),p);
-                p.setColor(Color.WHITE);p.setTextSize(dp(10));
-                c.drawText(selectedName+"  •  "+formatMs(videoDurationMs),left+dp(7),dp(41),p);
+                float w=Math.max(dp(150),videoDurationMs*scale);
+                float clipRight=Math.min(right,left+w);
+                android.graphics.RectF clip=new android.graphics.RectF(left,dp(22),clipRight,dp(53));
+                p.setColor(0xff25364a);c.drawRoundRect(clip,dp(3),dp(3),p);
+                c.save();c.clipRect(clip);
+                if(!videoThumbs.isEmpty()){
+                    float cellW=(clipRight-left)/videoThumbs.size();
+                    for(int n=0;n<videoThumbs.size();n++){
+                        Bitmap bm=videoThumbs.get(n);if(bm==null)continue;
+                        android.graphics.Rect src=new android.graphics.Rect(0,0,bm.getWidth(),bm.getHeight());
+                        android.graphics.Rect dst=new android.graphics.Rect((int)(left+n*cellW),(int)dp(22),(int)(left+(n+1)*cellW+1),(int)dp(53));
+                        p.setAlpha(255);c.drawBitmap(bm,src,dst,p);
+                    }
+                }
+                p.setColor(0x66000000);c.drawRect(clip,p);
+                p.setColor(Color.WHITE);p.setTextSize(dp(9));c.drawText("▶  "+selectedName,left+dp(8),dp(41),p);
+                c.restore();
+                p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(dp(2.5f));p.setColor(selectedTrack.equals("VIDEO")?0xffffcf35:0xff9ca3af);c.drawRoundRect(clip,dp(3),dp(3),p);p.setStyle(android.graphics.Paint.Style.FILL);
+                p.setColor(0xffffcf35);c.drawRect(left,dp(25),left+dp(4),dp(50),p);c.drawRect(clipRight-dp(4),dp(25),clipRight,dp(50),p);
             }else drawEmpty(c,left,dp(42),"＋ Select Video");
             if(selectedVoiceUri!=null){
                 float w=Math.max(dp(8),voiceDurationMs*scale);
@@ -468,7 +502,7 @@ public class MainActivity extends Activity {
         }
         if(requestCode==7){
             selectedVideo=data.getData();try{getContentResolver().takePersistableUriPermission(selectedVideo,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
-            selectedName=queryDisplayName(selectedVideo);videoDurationMs=readDurationMs(selectedVideo);refreshTimeline();showTrackTools("VIDEO");info.setText("Preparing video preview…");playButton.setText("▶ Play All");
+            selectedName=queryDisplayName(selectedVideo);videoDurationMs=readDurationMs(selectedVideo);loadVideoThumbnails(selectedVideo);refreshTimeline();showTrackTools("VIDEO");info.setText("Preparing video preview…");playButton.setText("▶ Play All");
             if(voicePlayer!=null)voicePlayer.pause();
             player.setVolume(originalVolume/100f);
             player.setMediaItem(MediaItem.fromUri(selectedVideo));
