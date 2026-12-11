@@ -399,6 +399,7 @@ public class MainActivity extends Activity {
                 double recapDuration=wavDataBytes/48000.0;
                 float fitSpeed=recapDuration>0?(float)(recapDuration/(outputDuration/1000.0)):1f;
                 fitSpeed=Math.max(0.25f,Math.min(4f,fitSpeed));
+                final float exportFitSpeed=fitSpeed;
                 long outputDurationUs=outputDuration*1000L;
                 EditedMediaItem video=new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(source)))
                     .setDurationUs(sourceDuration*1000L).setRemoveAudio(true).setSpeed(fixedSpeed(videoSpeed)).build();
@@ -430,7 +431,7 @@ public class MainActivity extends Activity {
                             try(InputStream in=new FileInputStream(output);OutputStream out=getContentResolver().openOutputStream(destination)) {
                                 byte[] buffer=new byte[65536];int count;while((count=in.read(buffer))!=-1)out.write(buffer,0,count);
                             }
-                            runOnUiThread(()->recapText.setText("MP4 EXPORT COMPLETED\\nMovies/VM2/"+output.getName()+"\\nVideo speed: "+videoSpeed+"x\\nOriginal volume: "+originalVolume+"%\\nRecap volume: "+recapVolume+"%\\nRecap fit speed: "+String.format(java.util.Locale.US,"%.2f",fitSpeed)+"x"));
+                            runOnUiThread(()->recapText.setText("MP4 EXPORT COMPLETED\\nMovies/VM2/"+output.getName()+"\\nVideo speed: "+videoSpeed+"x\\nOriginal volume: "+originalVolume+"%\\nRecap volume: "+recapVolume+"%\\nRecap fit speed: "+String.format(java.util.Locale.US,"%.2f",exportFitSpeed)+"x"));
                         } catch(Exception e) {runOnUiThread(()->recapText.setText("MP4 သိမ်းဆည်းမှု မအောင်မြင်ပါ: "+e.getMessage()));}
                     }
                     @Override public void onError(Composition c,ExportResult result,ExportException error) {
