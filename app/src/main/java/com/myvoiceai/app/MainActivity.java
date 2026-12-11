@@ -199,7 +199,7 @@ public class MainActivity extends Activity {
     private byte[] synthesize(String text,String voice,String locale,int rate,int pitch,int volume,boolean ultra)throws Exception {
         String id=UUID.randomUUID().toString().replace("-",""), gec=generateSecMsGec();
         String url="wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1?Ocp-Apim-Subscription-Key="+TOKEN+"&ConnectionId="+id+"&Sec-MS-GEC="+gec+"&Sec-MS-GEC-Version=2-"+CHROMIUM_VERSION;
-        Request req=new Request.Builder().url(url).header("Origin","chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold")
+        Request req=new Request.Builder().url(url.replaceFirst("^wss://", "https://")).header("Origin","chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold")
             .header("User-Agent","Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/155.0.0.0 Safari/537.36 Edg/155.0.0.0").build();
         CountDownLatch latch=new CountDownLatch(1);ByteArrayOutputStream audio=new ByteArrayOutputStream();final String[] error={null};
         WebSocket ws=CLIENT.newWebSocket(req,new WebSocketListener(){
