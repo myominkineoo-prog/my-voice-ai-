@@ -411,8 +411,8 @@ public class MainActivity extends Activity {
         java.util.ArrayList<Effect> effects=new java.util.ArrayList<>();
         if(blurSigma>0.05f)effects.add(new GaussianBlur(blurSigma));
         if(Math.abs(brightness)>0.001f)effects.add(new Brightness(brightness));
-        if(Math.abs(contrast-1f)>0.001f)effects.add(new Contrast(contrast));
-        if(redScale!=1f||greenScale!=1f||blueScale!=1f)effects.add(new RgbAdjustment(redScale,greenScale,blueScale));
+        if(Math.abs(contrast-1f)>0.001f)effects.add(new Contrast(contrast-1f));
+        if(redScale!=1f||greenScale!=1f||blueScale!=1f)effects.add(new RgbAdjustment.Builder().setRedScale(redScale).setGreenScale(greenScale).setBlueScale(blueScale).build());
         return effects;
     }
     private void showBlurDialog(){
