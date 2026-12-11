@@ -87,6 +87,8 @@ public class MainActivity extends Activity {
     private SeekBar timelineSeek;
     private TextView timelineTime, toolTitle;
     private TimelineView timelineView;
+    private LinearLayout trackToolPanel;
+    private String selectedTrack = "VIDEO";
     private long videoDurationMs=0, voiceDurationMs=0;
     private String selectedTextName="";
     private final java.util.ArrayList<Long> splitPoints = new java.util.ArrayList<>();
@@ -192,6 +194,8 @@ public class MainActivity extends Activity {
         timelineView=new TimelineView();
         timelineScroll.addView(timelineView,new HorizontalScrollView.LayoutParams(Math.max(dp(760),getResources().getDisplayMetrics().widthPixels-dp(16)),dp(174)));
         editorRoot.addView(timelineScroll,new LinearLayout.LayoutParams(-1,dp(176)));
+        trackToolPanel=new LinearLayout(this);trackToolPanel.setOrientation(LinearLayout.VERTICAL);trackToolPanel.setPadding(dp(5),dp(3),dp(5),dp(3));trackToolPanel.setBackgroundColor(0xff1b2029);
+        editorRoot.addView(trackToolPanel,new LinearLayout.LayoutParams(-1,dp(92)));showTrackTools("VIDEO");
         LinearLayout rangeActions=new LinearLayout(this);
         rangeActions.setGravity(Gravity.CENTER_VERTICAL);
         rangeActions.addView(makeButton("◀ Playhead",()->{if(player!=null)player.seekTo(0);}),new LinearLayout.LayoutParams(0,dp(34),1));
@@ -284,6 +288,37 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("VM2 AI Studio").setView(panel).setPositiveButton("Close",null).show();
     }
 
+
+    private void showTrackTools(String lane){
+        selectedTrack=lane;if(timelineView!=null)timelineView.invalidate();if(trackToolPanel==null)return;
+        trackToolPanel.removeAllViews();TextView h=editorText(lane+" TRACK TOOLS",10,0xffffd166);trackToolPanel.addView(h,new LinearLayout.LayoutParams(-1,dp(22)));
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);HorizontalScrollView sc=new HorizontalScrollView(this);sc.setHorizontalScrollBarEnabled(false);sc.addView(row);trackToolPanel.addView(sc,new LinearLayout.LayoutParams(-1,dp(58)));
+        if("VIDEO".equals(lane)){
+            addTrackTool(row,"＋ Video",this::pickVideo);
+            addTrackTool(row,"Split",()->{if(player!=null&&player.getCurrentPosition()>=0){splitPoints.add(player.getCurrentPosition());refreshTimeline();toolTitle.setText("Split marker: "+formatMs(player.getCurrentPosition()));}});
+            addTrackTool(row,"Trim",()->new AlertDialog.Builder(this).setTitle("Video Trim").setMessage("Playhead ကို ဖြတ်ချင်တဲ့နေရာရွှေ့ပြီး Split ကိုနှိပ်ပါ။ လက်ရှိဗားရှင်းမှာ Split marker သာထည့်နိုင်သေးပါတယ်။").setPositiveButton("OK",null).show());
+            addTrackTool(row,"Crop",()->{activeTool="Crop";toolTitle.setText("Crop • Preview ကို လက်နဲ့ဆွဲ / pinch လုပ်ပါ");});
+            addTrackTool(row,"Blur",this::showBlurDialog);addTrackTool(row,"Color",this::showColorDialog);addTrackTool(row,"Speed",this::showSpeedDialog);addTrackTool(row,"Volume",this::showMixSettingsDialog);
+        }else if("AUDIO".equals(lane)){
+            addTrackTool(row,"＋ MP3",this::pickVoice);addTrackTool(row,"Volume / Speed",this::showMixSettingsDialog);addTrackTool(row,"Play MP3",this::playVoicePreview);
+            addTrackTool(row,"Remove MP3",()->{selectedVoiceUri=null;selectedVoiceName="No MP3 selected";voiceDurationMs=0;if(voicePlayer!=null){voicePlayer.stop();voicePlayer.clearMediaItems();}refreshTimeline();toolTitle.setText("MP3 track removed");});
+        }else if("EFFECTS".equals(lane)){
+            addTrackTool(row,"Blur",this::showBlurDialog);addTrackTool(row,"Color",this::showColorDialog);
+            addTrackTool(row,"Reset",()->{blurSigma=0;brightness=0;contrast=1;redScale=greenScale=blueScale=1;cropScale=1;cropCenterX=cropCenterY=0;applyVideoEffects();refreshTimeline();});
+        }else{
+            addTrackTool(row,"＋ SRT / Text",this::pickTextLayer);addTrackTool(row,"Auto Caption",this::generateCaptions);
+            addTrackTool(row,"Remove Text",()->{selectedTextName="";refreshTimeline();toolTitle.setText("Text track cleared");});
+        }
+    }
+    private void addTrackTool(LinearLayout row,String label,Runnable action){Button b=makeButton(label,action);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(48));lp.setMargins(0,0,dp(6),0);row.addView(b,lp);}
+    private void showBlurDialog(){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(16),dp(8),dp(16),dp(8));
+        addEffectSlider(box,"Blur strength",0,100,Math.round(blurSigma*10),v->{blurSigma=v/10f;applyVideoEffects();refreshTimeline();});
+        addEffectSlider(box,"Blur horizontal coverage",0,100,Math.round(blurCoverageX*100),v->{blurCoverageX=v/100f;applyVideoEffects();});
+        addEffectSlider(box,"Blur vertical coverage",0,100,Math.round(blurCoverageY*100),v->{blurCoverageY=v/100f;applyVideoEffects();});
+        new AlertDialog.Builder(this).setTitle("Blur • Live Preview").setView(box).setPositiveButton("Done",null).setNegativeButton("Reset",(d,w)->{blurSigma=0;applyVideoEffects();refreshTimeline();}).show();
+    }
+
     private void pickTextLayer(){
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.setType("*/*");
@@ -316,10 +351,10 @@ public class MainActivity extends Activity {
                 c.drawLine(x,dp(4),x,dp(169),p);
                 c.drawText(formatMs(total*n/4),x+dp(2),dp(11),p);
             }
-            String[] labels={"VIDEO","AUDIO / MP3","EFFECTS","TEXT / CAPTION"};
+            String[] labels={"VIDEO","AUDIO / MP3","EFFECTS","TEXT / SRT"};String[] lanes={"VIDEO","AUDIO","EFFECTS","TEXT"};
             for(int n=0;n<4;n++){
-                float y=dp(22+n*37);
-                p.setColor(0xff252a33);c.drawRoundRect(left,y,right,y+dp(31),dp(4),dp(4),p);
+                float y=dp(22+n*37);p.setColor(selectedTrack.equals(lanes[n])?0xff394b63:0xff252a33);c.drawRoundRect(left,y,right,y+dp(31),dp(4),dp(4),p);
+                p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(selectedTrack.equals(lanes[n])?0xffffc857:0xff414957);c.drawRoundRect(left,y,right,y+dp(31),dp(4),dp(4),p);p.setStyle(android.graphics.Paint.Style.FILL);
                 p.setColor(0xffd7dbe3);p.setTextSize(dp(9));c.drawText(labels[n],dp(4),y+dp(19),p);
             }
             if(selectedVideo!=null){
@@ -360,6 +395,7 @@ public class MainActivity extends Activity {
         @Override public boolean onTouchEvent(MotionEvent e){
             if(e.getAction()==MotionEvent.ACTION_DOWN){downX=e.getX();return true;}
             if(e.getAction()==MotionEvent.ACTION_UP){
+                float laneY=e.getY();if(laneY>=dp(22)&&laneY<dp(164)){int lane=Math.max(0,Math.min(3,(int)((laneY-dp(22))/dp(37))));showTrackTools(new String[]{"VIDEO","AUDIO","EFFECTS","TEXT"}[lane]);}
                 if(player!=null&&player.getDuration()>0){
                     float left=dp(78),span=Math.max(dp(420),getWidth()-dp(90));
                     float fraction=Math.max(0,Math.min(1,(e.getX()-left)/span));
@@ -426,13 +462,13 @@ public class MainActivity extends Activity {
         if(requestCode==8){
             selectedVoiceUri=data.getData();try{getContentResolver().takePersistableUriPermission(selectedVoiceUri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
             selectedVoiceName=queryDisplayName(selectedVoiceUri);
-            voiceDurationMs=readDurationMs(selectedVoiceUri);refreshTimeline();
+            voiceDurationMs=readDurationMs(selectedVoiceUri);refreshTimeline();showTrackTools("AUDIO");
             if(voicePlayer!=null){voicePlayer.stop();voicePlayer.clearMediaItems();}
             recapText.setText("Selected MP3 Voice: "+selectedVoiceName+"\\nVolume: "+voiceVolume+"% | Speed: "+voiceSpeed+"x\\n▶ Play ကိုနှိပ်ပြီး Video + Voice ကိုတစ်ပြိုင်နက်နားထောင်ပါ");Toast.makeText(this,"MP3 ရွေးပြီးပါပြီ: "+selectedVoiceName,Toast.LENGTH_LONG).show();return;
         }
         if(requestCode==7){
             selectedVideo=data.getData();try{getContentResolver().takePersistableUriPermission(selectedVideo,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
-            selectedName=queryDisplayName(selectedVideo);videoDurationMs=readDurationMs(selectedVideo);refreshTimeline();info.setText("Preparing video preview…");playButton.setText("▶ Play All");
+            selectedName=queryDisplayName(selectedVideo);videoDurationMs=readDurationMs(selectedVideo);refreshTimeline();showTrackTools("VIDEO");info.setText("Preparing video preview…");playButton.setText("▶ Play All");
             if(voicePlayer!=null)voicePlayer.pause();
             player.setVolume(originalVolume/100f);
             player.setMediaItem(MediaItem.fromUri(selectedVideo));
