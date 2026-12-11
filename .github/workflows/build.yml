@@ -16,3 +16,5 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
 
 # Rebuild VM2 after live preview fix.
+
+# Trigger build for touch-based crop and live effect controls.
