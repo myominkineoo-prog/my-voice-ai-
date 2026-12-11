@@ -202,6 +202,32 @@ public class MainActivity extends Activity {
         }
         toolsScroll.addView(tools);editorRoot.addView(toolsScroll,new LinearLayout.LayoutParams(-1,dp(54)));
 
+        // AI tools are an addition to the existing editor, not a replacement.
+        LinearLayout aiPanel=new LinearLayout(this);aiPanel.setOrientation(LinearLayout.VERTICAL);
+        aiPanel.setPadding(dp(8),dp(5),dp(8),dp(5));aiPanel.setBackgroundColor(0xff151b26);
+        TextView aiHeading=editorText("AI STUDIO  •  AUTO RECAP / VOICE / CAPTION",11,0xfffbbf24);
+        aiPanel.addView(aiHeading,new LinearLayout.LayoutParams(-1,dp(24)));
+        LinearLayout aiActions=new LinearLayout(this);aiActions.setGravity(Gravity.CENTER_VERTICAL);
+        languageSpinner=new Spinner(this);
+        ArrayAdapter<String> languageAdapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"မြန်မာ","English"});
+        languageAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        languageSpinner.setAdapter(languageAdapter);
+        aiActions.addView(languageSpinner,new LinearLayout.LayoutParams(0,dp(42),1));
+        recapButton=makeButton("Auto Recap + Voice",this::generateRecap);
+        aiActions.addView(recapButton,new LinearLayout.LayoutParams(0,dp(42),2));
+        aiActions.addView(makeButton("Auto Caption",this::generateCaptions),new LinearLayout.LayoutParams(0,dp(42),1));
+        aiPanel.addView(aiActions);
+        LinearLayout aiTools=new LinearLayout(this);aiTools.setGravity(Gravity.CENTER_VERTICAL);
+        aiTools.addView(makeButton("API Key",this::showApiKeyDialog),new LinearLayout.LayoutParams(dp(100),dp(36)));
+        aiTools.addView(makeButton("▶ Voice Preview",this::playVoicePreview),new LinearLayout.LayoutParams(dp(140),dp(36)));
+        aiTools.addView(makeButton("Mix Settings",()->showMixSettingsDialog()),new LinearLayout.LayoutParams(dp(120),dp(36)));
+        aiPanel.addView(aiTools);
+        recapText=editorText("AI output and export status will appear here.",10,0xffcbd5e1);
+        recapText.setGravity(Gravity.TOP|Gravity.START);recapText.setPadding(dp(5),dp(5),dp(5),dp(5));
+        ScrollView aiScroll=new ScrollView(this);aiScroll.addView(recapText);
+        aiPanel.addView(aiScroll,new LinearLayout.LayoutParams(-1,dp(58)));
+        editorRoot.addView(aiPanel,new LinearLayout.LayoutParams(-1,dp(174)));
+
         LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER_VERTICAL);
         footer.addView(makeButton("＋ Add Video",this::pickVideo),new LinearLayout.LayoutParams(0,dp(42),1));
         footer.addView(makeButton("＋ Add Audio",this::pickVoice),new LinearLayout.LayoutParams(0,dp(42),1));
@@ -335,6 +361,73 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->recapText.setText("AI Recap မအောင်မြင်ပါ။\\n"+msg));
             }finally{runOnUiThread(()->recapButton.setEnabled(true));}
         });
+    }
+
+    private void generateCaptions(){
+        if(selectedVideo==null){Toast.makeText(this,"အရင် Video ရွေးပါ",Toast.LENGTH_SHORT).show();return;}
+        String key=getPreferences(0).getString("gemini_key","");
+        if(key.isEmpty()){showApiKeyDialog();return;}
+        final boolean burmese=languageSpinner.getSelectedItemPosition()==0;
+        recapText.setText("AI က Video အသံကို စစ်ဆေးပြီး SRT စာတန်းထိုး ထုတ်နေပါတယ်…");
+        recapButton.setEnabled(false);
+        executor.execute(()->{
+            try{
+                File video=copyUriToCache(selectedVideo);
+                JSONObject file=uploadVideo(video,key);
+                String name=file.optString("name"),uri=file.optString("uri"),mime=file.optString("mimeType","video/mp4");
+                waitForActive(name,key);
+                String srt=analyzeCaptions(uri,mime,key,burmese);
+                String saved=saveCaptionFile(srt,selectedName);
+                runOnUiThread(()->recapText.setText("AUTO CAPTION COMPLETED\n"+saved+"\n\n"+srt));
+            }catch(Exception e){
+                String msg=e.getMessage()==null?e.toString():e.getMessage();
+                runOnUiThread(()->recapText.setText("Auto Caption မအောင်မြင်ပါ\n"+msg));
+            }finally{runOnUiThread(()->recapButton.setEnabled(true));}
+        });
+    }
+
+    private String analyzeCaptions(String uri,String mime,String key,boolean burmese)throws Exception{
+        String language=burmese?"Burmese (Myanmar)":"English";
+        String prompt="Listen to the entire video and produce accurate "+language+" subtitles as valid SRT. Preserve the original meaning, use short readable subtitle chunks, synchronize timestamps precisely to the spoken audio, start at 00:00:00,000, use sequential cue numbers, and do not add narration or explanations. Output ONLY SRT.";
+        JSONObject parts=new JSONObject().put("parts",new JSONArray()
+          .put(new JSONObject().put("text",prompt))
+          .put(new JSONObject().put("file_data",new JSONObject().put("mime_type",mime).put("file_uri",uri))));
+        JSONObject body=new JSONObject().put("contents",new JSONArray().put(parts))
+          .put("generationConfig",new JSONObject().put("temperature",0.2).put("maxOutputTokens",12000));
+        JSONObject response=postJson("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key="+URLEncoder.encode(key,"UTF-8"),body);
+        JSONArray candidates=response.optJSONArray("candidates");
+        if(candidates==null||candidates.length()==0)throw new Exception("AI SRT မရပါ: "+response);
+        JSONArray outParts=candidates.getJSONObject(0).getJSONObject("content").getJSONArray("parts");
+        StringBuilder out=new StringBuilder();
+        for(int i=0;i<outParts.length();i++)out.append(outParts.getJSONObject(i).optString("text",""));
+        String result=out.toString().trim().replaceAll("^\u0060{3}\\w*\\s*","").replaceAll("\\s*\u0060{3}$","");
+        if(!result.contains("-->"))throw new Exception("AI က SRT timestamp မထုတ်ပေးနိုင်ပါ");
+        return result;
+    }
+
+    private String saveCaptionFile(String srt,String source)throws Exception{
+        String base=source.replaceAll("\\.[^.]+$","").replaceAll("[^A-Za-z0-9_-]","_");
+        String name="VM2_Captions_"+base+"_"+System.currentTimeMillis()+".srt";
+        if(android.os.Build.VERSION.SDK_INT>=29){
+            ContentValues values=new ContentValues();values.put(MediaStore.MediaColumns.DISPLAY_NAME,name);
+            values.put(MediaStore.MediaColumns.MIME_TYPE,"application/x-subrip");
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/VM2");
+            Uri out=getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
+            if(out==null)throw new Exception("SRT ဖိုင်ဖန်တီးမရပါ");
+            try(OutputStream stream=getContentResolver().openOutputStream(out)){stream.write(srt.getBytes("UTF-8"));}
+            return "Downloads/VM2/"+name;
+        }
+        File dir=new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),"VM2");
+        if(!dir.exists())dir.mkdirs();File out=new File(dir,name);
+        try(FileOutputStream stream=new FileOutputStream(out)){stream.write(srt.getBytes("UTF-8"));}
+        return out.getAbsolutePath();
+    }
+
+    private void showMixSettingsDialog(){
+        LinearLayout holder=new LinearLayout(this);holder.setOrientation(LinearLayout.VERTICAL);
+        addMixControls(holder);
+        new AlertDialog.Builder(this).setTitle("Audio / Speed Mix").setView(holder)
+          .setPositiveButton("Done",null).show();
     }
 
     private File copyUriToCache(Uri uri)throws Exception{
