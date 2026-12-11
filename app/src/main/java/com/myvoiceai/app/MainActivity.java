@@ -88,8 +88,8 @@ public class MainActivity extends Activity {
     private byte[] synthesize(String text, String voice, String locale) throws Exception {
         String connectionId = UUID.randomUUID().toString().replace("-", "");
         String gec = generateSecMsGec();
-        String url = "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1"
-                + "?TrustedClientToken=" + TOKEN + "&ConnectionId=" + connectionId
+        String url = "wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1"
+                + "?Ocp-Apim-Subscription-Key=" + TOKEN + "&ConnectionId=" + connectionId
                 + "&Sec-MS-GEC=" + gec + "&Sec-MS-GEC-Version=2-" + CHROMIUM_VERSION;
         Request request = new Request.Builder().url(url)
                 .header("Origin", "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold")
@@ -136,7 +136,9 @@ public class MainActivity extends Activity {
     }
 
     private static String frame(String headers, String body) {
-        return "X-Timestamp:" + java.time.Instant.now().toString() + "\r\n" + headers + "\r\n\r\n" + body;
+        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US);
+        sdf.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        return "X-Timestamp:" + sdf.format(new java.util.Date()) + "\r\n" + headers + "\r\n\r\n" + body;
     }
     private static String escapeXml(String s) {
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;");
