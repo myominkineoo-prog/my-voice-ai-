@@ -13,12 +13,29 @@ import android.view.View;
 import android.widget.*;
 import android.database.Cursor;
 import android.provider.OpenableColumns;
+import android.view.MotionEvent;
+import android.widget.AdapterView;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 
 public class RecapWorkflowActivity extends Activity {
-    private static final int PICK_VIDEO=710;
+    private static final int PICK_VIDEO=710, PICK_SRT=711;
     private Uri videoUri;
     private TextView videoName, status;
     private VideoView preview;
+    private FrameLayout previewFrame;
+    private TextView captionOverlay, cueStatus;
+    private EditText cueEditor;
+    private Spinner srtFilter;
+    private ListView cueList;
+    private ArrayList<Cue> allCues=new ArrayList<>(), visibleCues=new ArrayList<>();
+    private ArrayAdapter<String> cueAdapter;
+    private int selectedCue=-1;
+    private float dragX,dragY,startX,startY;
+    private static class Cue { String time,text; Cue(String t,String x){time=t;text=x;} }
     private Spinner recapLang, srtLang, ttsLang, bgColor, fontStyle, textColor, resolution, aspect;
     private SeekBar zoom;
     private TextView zoomValue;
@@ -77,9 +94,23 @@ public class RecapWorkflowActivity extends Activity {
 
         LinearLayout videoCard=card(page);
         heading(videoCard,"01  •  မူရင်း Video");
+        previewFrame=new FrameLayout(this);previewFrame.setBackgroundColor(Color.BLACK);
         preview=new VideoView(this);preview.setBackgroundColor(Color.BLACK);
+        previewFrame.addView(preview,new FrameLayout.LayoutParams(-1,-1));
+        captionOverlay=txt("Subtitle Preview",18,Color.WHITE,true);
+        captionOverlay.setGravity(Gravity.CENTER);captionOverlay.setPadding(12,8,12,8);
+        captionOverlay.setBackground(shape(0xCC000000,8,0));
+        FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+        cp.setMargins(12,12,12,18);previewFrame.addView(captionOverlay,cp);
+        captionOverlay.setOnTouchListener((v,event)->{
+            switch(event.getAction()){
+                case MotionEvent.ACTION_DOWN: dragX=event.getRawX();dragY=event.getRawY();startX=captionOverlay.getTranslationX();startY=captionOverlay.getTranslationY();return true;
+                case MotionEvent.ACTION_MOVE: captionOverlay.setTranslationX(startX+event.getRawX()-dragX);captionOverlay.setTranslationY(startY+event.getRawY()-dragY);return true;
+                case MotionEvent.ACTION_UP:return true;
+            }return true;
+        });
         LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(-1,(int)(getResources().getDisplayMetrics().widthPixels*.48));
-        vp.bottomMargin=10;videoCard.addView(preview,vp);
+        vp.bottomMargin=10;videoCard.addView(previewFrame,vp);
         videoName=txt("Video မရွေးရသေးပါ",13,0xFFD3DDF0,false);videoCard.addView(videoName);
         gap(videoCard,8);
         Button pick=button("＋  Video ရွေးမယ်",0xFF2869C7);videoCard.addView(pick);
@@ -97,14 +128,25 @@ public class RecapWorkflowActivity extends Activity {
         field(subCard,"စာတန်း Background အရောင်",bgColor);
         field(subCard,"စာလုံးအရောင်",textColor);
         field(subCard,"Font စတိုင်",fontStyle);
-        TextView previewCaption=txt("Subtitle နမူနာ  •  မြန်မာ / English",18,Color.WHITE,true);
-        previewCaption.setGravity(Gravity.CENTER);previewCaption.setPadding(10,12,10,12);
-        previewCaption.setBackground(shape(bgColors[0],12,0xFF60789F));subCard.addView(previewCaption);
-        bgColor.setOnItemSelectedListener(new SimpleSelectListener(pos->previewCaption.setBackground(shape(bgColors[pos],12,0xFF60789F))));
-        textColor.setOnItemSelectedListener(new SimpleSelectListener(pos->previewCaption.setTextColor(fgColors[pos])));
-        fontStyle.setOnItemSelectedListener(new SimpleSelectListener(pos->previewCaption.setTypeface(Typeface.create(fontValues[pos],Typeface.BOLD))));
+        bgColor.setOnItemSelectedListener(new SimpleSelectListener(pos->{if(captionOverlay!=null)captionOverlay.setBackground(shape(bgColors[pos],12,0xFF60789F));}));
+        textColor.setOnItemSelectedListener(new SimpleSelectListener(pos->{if(captionOverlay!=null)captionOverlay.setTextColor(fgColors[pos]);}));
+        fontStyle.setOnItemSelectedListener(new SimpleSelectListener(pos->{if(captionOverlay!=null)captionOverlay.setTypeface(Typeface.create(fontValues[pos],Typeface.BOLD));}));
+        heading(subCard,"04  •  SRT တစ်ကြောင်းချင်း ပြင်ဆင်ရန်");
+        Button importSrt=button("＋  SRT ဖိုင်ထည့်မယ်",0xFF2869C7);subCard.addView(importSrt);
+        importSrt.setOnClickListener(v->pickSrt());
+        srtFilter=spinner(new String[]{"မြန်မာသီးသန့်","English သီးသန့်","မြန်မာ + English"});field(subCard,"ပြသမည့် Subtitle ဘာသာစကား",srtFilter);
+        srtFilter.setOnItemSelectedListener(new SimpleSelectListener(pos->filterCues()));
+        cueList=new ListView(this);cueList.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
+        subCard.addView(cueList,new LinearLayout.LayoutParams(-1,190));
+        cueList.setOnItemClickListener((parent,view,pos,id)->selectCue(pos));
+        cueEditor=new EditText(this);cueEditor.setTextColor(Color.WHITE);cueEditor.setHintTextColor(0xFF9DB2D8);
+        cueEditor.setHint("ရွေးထားသော SRT စာကြောင်းကို ဒီမှာပြင်ပါ");cueEditor.setMinLines(2);cueEditor.setGravity(Gravity.TOP);
+        cueEditor.setBackground(shape(0xFF263653,10,0xFF536A90));subCard.addView(cueEditor);
+        Button saveCue=button("ရွေးထားသော စာကြောင်းကို သိမ်းမယ်",0xFF267A68);subCard.addView(saveCue);
+        saveCue.setOnClickListener(v->saveCue());
+        cueStatus=txt("SRT ဖိုင်မထည့်ရသေးပါ။ စာတန်းကို Preview ပေါ်မှာ လက်နဲ့ဆွဲရွှေ့နိုင်သည်။",12,0xFFFFD180,false);cueStatus.setPadding(2,8,2,4);subCard.addView(cueStatus);
 
-        LinearLayout videoCard2=card(page);heading(videoCard2,"04  •  Video Output");
+        LinearLayout videoCard2=card(page);heading(videoCard2,"05  •  Video Output");
         resolution=spinner(new String[]{"720p HD","1080p Full HD","1440p 2K","2160p 4K"});
         aspect=spinner(new String[]{"9:16  •  TikTok / Reels / Shorts","16:9  •  YouTube","1:1  •  Square"});
         field(videoCard2,"Resolution",resolution);
@@ -116,7 +158,7 @@ public class RecapWorkflowActivity extends Activity {
             public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}
         });
 
-        LinearLayout runCard=card(page);heading(runCard,"05  •  အလိုအလျောက်ဖန်တီးမှု");
+        LinearLayout runCard=card(page);heading(runCard,"06  •  အလိုအလျောက်ဖန်တီးမှု");
         TextView explain=txt("Video ကို AI နဲ့စစ်ဆေးပြီး Recap → TTS → အသံနဲ့ကိုက်ညီတဲ့ SRT → Final MP4 အဖြစ် ထုတ်ပေးမယ့် Workflow",14,0xFFD5E0F2,false);
         explain.setLineSpacing(3,1f);runCard.addView(explain);
         gap(runCard,12);
@@ -141,7 +183,9 @@ public class RecapWorkflowActivity extends Activity {
         startActivityForResult(i,PICK_VIDEO);
     }
     @Override protected void onActivityResult(int r,int c,Intent d){
-        super.onActivityResult(r,c,d);if(r!=PICK_VIDEO||c!=RESULT_OK||d==null||d.getData()==null)return;
+        super.onActivityResult(r,c,d);if(c!=RESULT_OK||d==null||d.getData()==null)return;
+        if(r==PICK_SRT){try{getContentResolver().takePersistableUriPermission(d.getData(),Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}loadSrt(d.getData());return;}
+        if(r!=PICK_VIDEO)return;
         videoUri=d.getData();try{getContentResolver().takePersistableUriPermission(videoUri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
         String name="ရွေးထားသော Video";try(Cursor cur=getContentResolver().query(videoUri,null,null,null,null)){
             if(cur!=null&&cur.moveToFirst()){int i=cur.getColumnIndex(OpenableColumns.DISPLAY_NAME);if(i>=0)name=cur.getString(i);}
@@ -149,6 +193,57 @@ public class RecapWorkflowActivity extends Activity {
         videoName.setText("✓  "+name);preview.setVideoURI(videoUri);
         preview.setOnPreparedListener(mp->{mp.setVolume(0,0);preview.seekTo(1);status.setText("Video အဆင်သင့်ဖြစ်ပါပြီ။ Output ကိုရွေးပါ။");});
         preview.setOnCompletionListener(mp->preview.seekTo(1));
+    }
+    private void pickSrt(){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(i,PICK_SRT);
+    }
+    private void loadSrt(Uri uri){
+        try{
+            StringBuilder raw=new StringBuilder();
+            InputStream in=getContentResolver().openInputStream(uri);
+            BufferedReader br=new BufferedReader(new InputStreamReader(in,StandardCharsets.UTF_8));
+            String line;while((line=br.readLine())!=null)raw.append(line).append("\n");br.close();
+            allCues.clear();
+            String[] blocks=raw.toString().replace("\r","").split("\n\\s*\n");
+            for(String block:blocks){
+                String[] lines=block.split("\n");String time="";StringBuilder body=new StringBuilder();
+                for(String x:lines){String z=x.trim();if(z.contains("-->"))time=z;else if(!z.isEmpty()&&!z.matches("\\d+")){if(body.length()>0)body.append("\n");body.append(z);}}
+                if(!time.isEmpty()&&body.length()>0)allCues.add(new Cue(time,body.toString()));
+            }
+            selectedCue=-1;filterCues();cueStatus.setText("SRT "+allCues.size()+" ကြောင်း ဖတ်ပြီးပါပြီ။ စာကြောင်းတစ်ခုချင်း ရွေးပြင်နိုင်သည်။");
+        }catch(Exception e){cueStatus.setText("SRT ဖတ်မရပါ။ UTF-8 .srt ဖိုင်ကို ရွေးပါ။");}
+    }
+    private String filteredText(String text,int mode){
+        String[] lines=text.split("\n");StringBuilder out=new StringBuilder();
+        for(String line:lines){
+            boolean burmese=line.matches(".*[\\u1000-\\u109F\\uAA60-\\uAA7F].*");
+            if(mode==0&&!burmese)continue;if(mode==1&&burmese)continue;
+            if(out.length()>0)out.append("\n");out.append(line);
+        }
+        return out.length()==0?text:out.toString();
+    }
+    private void filterCues(){
+        if(cueList==null||srtFilter==null)return;
+        int mode=srtFilter.getSelectedItemPosition();visibleCues.clear();ArrayList<String> labels=new ArrayList<>();
+        for(Cue cue:allCues){String shown=filteredText(cue.text,mode);if(mode==2||!shown.equals(cue.text)||containsLanguage(cue.text,mode)){visibleCues.add(cue);labels.add(cue.time+"\n"+shown);}}
+        cueAdapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,labels);cueList.setAdapter(cueAdapter);
+        if(visibleCues.isEmpty())cueStatus.setText("ရွေးထားသော ဘာသာစကားနဲ့ ကိုက်ညီသည့် စာကြောင်း မတွေ့ပါ။");
+    }
+    private boolean containsLanguage(String text,int mode){
+        boolean burmese=text.matches("(?s).*[\\u1000-\\u109F\\uAA60-\\uAA7F].*");
+        return mode==0?burmese:mode==1?!burmese:true;
+    }
+    private void selectCue(int pos){
+        if(pos<0||pos>=visibleCues.size())return;selectedCue=allCues.indexOf(visibleCues.get(pos));
+        Cue cue=visibleCues.get(pos);String shown=filteredText(cue.text,srtFilter.getSelectedItemPosition());
+        cueEditor.setText(shown);captionOverlay.setText(shown);cueStatus.setText("ရွေးထားသည်: "+cue.time);
+    }
+    private void saveCue(){
+        if(selectedCue<0||selectedCue>=allCues.size()){cueStatus.setText("အရင်ဆုံး SRT စာကြောင်းတစ်ခု ရွေးပါ။");return;}
+        allCues.get(selectedCue).text=cueEditor.getText().toString().trim();
+        captionOverlay.setText(allCues.get(selectedCue).text);filterCues();cueStatus.setText("ရွေးထားသော SRT စာကြောင်းကို ပြင်ဆင်ပြီးပါပြီ။");
     }
     private void startGeneration(){
         if(videoUri==null){status.setText("အရင်ဆုံး မူရင်း Video ကိုရွေးပါ။");return;}
