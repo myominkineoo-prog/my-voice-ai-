@@ -152,7 +152,7 @@ public class RecapWorkflowActivity extends Activity {
     }
     private void startGeneration(){
         if(videoUri==null){status.setText("အရင်ဆုံး မူရင်း Video ကိုရွေးပါ။");return;}
-        status.setText("ရွေးချယ်မှုများ သိမ်းဆည်းပြီးပါပြီ။ AI Cloud Processing Service မချိတ်ဆက်ရသေးသောကြောင့် Recap / TTS / SRT / MP4 ကို မထုတ်ရသေးပါ။");
+        status.setText("ရွေးချယ်မှုများ အဆင်သင့်ဖြစ်ပါပြီ။ AI Cloud Processing Service မချိတ်ဆက်ရသေးသောကြောင့် Recap / TTS / SRT / MP4 ကို ယခုမထုတ်နိုင်သေးပါ။");
         Toast.makeText(this,"AI Cloud Service ချိတ်ဆက်ပြီးမှ One Click Generate အလုပ်လုပ်ပါမည်။",Toast.LENGTH_LONG).show();
     }
 }
