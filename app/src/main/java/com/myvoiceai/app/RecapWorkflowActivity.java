@@ -181,9 +181,9 @@ public class RecapWorkflowActivity extends Activity {
         while(page.getChildCount()>3){
             View control=page.getChildAt(3);
             page.removeViewAt(3);
-            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);
-            cp.bottomMargin=8;
-            quickColumn.addView(control,cp);
+            LinearLayout.LayoutParams controlParams=new LinearLayout.LayoutParams(-1,-2);
+            controlParams.bottomMargin=8;
+            quickColumn.addView(control,controlParams);
         }
         scroll.addView(page);setContentView(scroll);
     }
