@@ -4,6 +4,7 @@
         android:label="My Voice AI" android:icon="@drawable/ic_launcher"
         android:usesCleartextTraffic="false">
         <activity android:name=".EditorActivity" android:exported="false" />
+        <activity android:name=".RecapWorkflowActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
