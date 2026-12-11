@@ -38,9 +38,9 @@ public class MainActivity extends Activity {
     private final String[] voiceIds = {"my-MM-NilarNeural", "my-MM-ThihaNeural", "en-US-AriaNeural", "en-US-GuyNeural"};
     private final String[] locales = {"my-MM", "my-MM", "en-US", "en-US"};
     private final String[] effects = {"မူရင်းသဘာဝအသံ", "လူကြီးဆန် • နက်ရှိုင်း", "ကလေးဆန် • မြင့်မား", "ချိုသာနူးညံ့", "ကြည်လင်ပြတ်သား", "ဩဇာရှိ • အားကောင်း"};
-    private final int[] presetRate = {100, 92, 108, 96, 100, 94};
-    private final int[] presetPitch = {0, -5, 5, 3, 1, -2};
-    private final int[] presetVolume = {0, 0, 0, -5, 0, 8};
+    private final int[] presetRate = {100, 82, 120, 92, 100, 88};
+    private final int[] presetPitch = {0, -20, 20, 12, 5, -12};
+    private final int[] presetVolume = {0, 0, 0, -8, 5, 20};
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
