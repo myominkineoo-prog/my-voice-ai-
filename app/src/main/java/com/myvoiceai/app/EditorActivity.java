@@ -76,6 +76,8 @@ public class EditorActivity extends Activity {
         TextView title=text("MY VOICE AI STUDIO",22,Color.WHITE,true);title.setGravity(Gravity.CENTER);root.addView(title);
         TextView sub=text("MULTI-LAYER VIDEO EDITOR",12,0xFF9EACCA,true);sub.setGravity(Gravity.CENTER);sub.setPadding(0,4,0,14);root.addView(sub);
         int width=getResources().getDisplayMetrics().widthPixels;
+        int previewWidth=(int)((width-36*getResources().getDisplayMetrics().density)*.60f);
+        int thumbHeight=previewWidth*9/16;
         LinearLayout previewRow=new LinearLayout(this);previewRow.setOrientation(0);previewRow.setGravity(Gravity.CENTER_VERTICAL);
         preview=new FrameLayout(this);preview.setBackgroundColor(Color.BLACK);
         LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(0,thumbHeight,6f);previewRow.addView(preview,vp);
