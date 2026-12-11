@@ -275,7 +275,7 @@ public class MainActivity extends Activity {
     }
 
     private String saveAudio(byte[] wav,String source)throws Exception{
-        String base=source.replaceAll("\\\\.[^.]+$","").replaceAll("[^A-Za-z0-9_-]","_");
+        String base=source.replaceAll("\\.[^.]+$","").replaceAll("[^A-Za-z0-9_-]","_");
         String name="VM2_Recap_"+base+"_"+System.currentTimeMillis()+".wav";
         if(android.os.Build.VERSION.SDK_INT>=29){
             ContentValues values=new ContentValues();values.put(MediaStore.MediaColumns.DISPLAY_NAME,name);
