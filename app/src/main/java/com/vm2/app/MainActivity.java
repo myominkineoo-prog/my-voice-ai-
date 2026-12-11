@@ -1,12 +1,23 @@
 package com.vm2.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
+import android.os.Environment;
 import android.content.Intent;
 import android.net.Uri;
 import android.graphics.Color;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.*;
+import android.provider.OpenableColumns;
+import android.content.ContentValues;
+import android.provider.MediaStore;
+import java.io.*;
+import java.net.*;
+import java.util.concurrent.*;
+import org.json.*;
+import android.util.Base64;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -16,18 +27,18 @@ public class MainActivity extends Activity {
     private ExoPlayer player;
     private PlayerView preview;
     private Uri selectedVideo;
-    private Button playButton;
-    private TextView info;
+    private Button playButton, recapButton;
+    private TextView info, recapText;
+    private Spinner languageSpinner;
+    private EditText apiKeyField;
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private String selectedName = "video";
 
-    private int dp(int value) {
-        return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
-    }
+    private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
     private Button makeButton(String label, Runnable action) {
         Button button = new Button(this);
-        button.setText(label);
-        button.setTextColor(Color.WHITE);
-        button.setAllCaps(false);
+        button.setText(label); button.setTextColor(Color.WHITE); button.setAllCaps(false);
         button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff344054));
         button.setOnClickListener(v -> action.run());
         return button;
@@ -36,152 +47,257 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(0xff101522);
-
         LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(8), dp(8), dp(8), dp(8));
+        root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(8),dp(8),dp(8),dp(8));
         root.setBackgroundColor(0xff101522);
 
         TextView header = new TextView(this);
-        header.setText("VM2  •  VIDEO EDITOR");
-        header.setTextColor(Color.WHITE);
-        header.setTextSize(19);
-        root.addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
+        header.setText("VM2  •  AI RECAP STUDIO"); header.setTextColor(Color.WHITE); header.setTextSize(19);
+        root.addView(header,new LinearLayout.LayoutParams(-1,dp(48)));
 
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.HORIZONTAL);
-
-        LinearLayout previewColumn = new LinearLayout(this);
-        previewColumn.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout content = new LinearLayout(this); content.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout previewColumn = new LinearLayout(this); previewColumn.setOrientation(LinearLayout.VERTICAL);
         previewColumn.setBackgroundColor(Color.BLACK);
-
-        preview = new PlayerView(this);
-        preview.setUseController(false);
-        preview.setShutterBackgroundColor(Color.BLACK);
-        previewColumn.addView(preview, new LinearLayout.LayoutParams(-1, dp(210)));
-
-        info = new TextView(this);
-        info.setText("No video selected");
-        info.setTextColor(Color.WHITE);
-        info.setGravity(Gravity.CENTER);
-        previewColumn.addView(info, new LinearLayout.LayoutParams(-1, dp(40)));
-
-        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(0, -2, 1.5f);
-        previewParams.setMargins(0, 0, dp(6), 0);
-        content.addView(previewColumn, previewParams);
+        preview = new PlayerView(this); preview.setUseController(false); preview.setShutterBackgroundColor(Color.BLACK);
+        previewColumn.addView(preview,new LinearLayout.LayoutParams(-1,dp(210)));
+        info = new TextView(this); info.setText("No video selected"); info.setTextColor(Color.WHITE); info.setGravity(Gravity.CENTER);
+        previewColumn.addView(info,new LinearLayout.LayoutParams(-1,dp(42)));
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(0,-2,1.35f); pp.setMargins(0,0,dp(6),0);
+        content.addView(previewColumn,pp);
 
         ScrollView scroll = new ScrollView(this);
-        LinearLayout controls = new LinearLayout(this);
-        controls.setOrientation(LinearLayout.VERTICAL);
-
-        controls.addView(makeButton("＋ Select Video", this::pickVideo), new LinearLayout.LayoutParams(-1, dp(52)));
-        playButton = makeButton("▶ Play", this::togglePlayback);
-        controls.addView(playButton, new LinearLayout.LayoutParams(-1, dp(52)));
-        controls.addView(makeButton("Ⅱ Pause", this::pausePlayback), new LinearLayout.LayoutParams(-1, dp(52)));
-        controls.addView(makeButton("■ Stop", this::stopPlayback), new LinearLayout.LayoutParams(-1, dp(52)));
-        controls.addView(makeButton("↺ Restart", this::restartPlayback), new LinearLayout.LayoutParams(-1, dp(52)));
-        controls.addView(makeButton("＋10 sec", () -> seekBy(10000)), new LinearLayout.LayoutParams(-1, dp(52)));
-        controls.addView(makeButton("−10 sec", () -> seekBy(-10000)), new LinearLayout.LayoutParams(-1, dp(52)));
-
+        LinearLayout controls = new LinearLayout(this); controls.setOrientation(LinearLayout.VERTICAL);
+        controls.addView(makeButton("＋ Select Video",this::pickVideo),new LinearLayout.LayoutParams(-1,dp(50)));
+        playButton = makeButton("▶ Play",this::togglePlayback);
+        controls.addView(playButton,new LinearLayout.LayoutParams(-1,dp(50)));
+        controls.addView(makeButton("Ⅱ Pause",this::pausePlayback),new LinearLayout.LayoutParams(-1,dp(50)));
+        controls.addView(makeButton("■ Stop",this::stopPlayback),new LinearLayout.LayoutParams(-1,dp(50)));
+        controls.addView(makeButton("↺ Restart",this::restartPlayback),new LinearLayout.LayoutParams(-1,dp(50)));
+        controls.addView(makeButton("＋10 sec",()->seekBy(10000)),new LinearLayout.LayoutParams(-1,dp(50)));
+        controls.addView(makeButton("−10 sec",()->seekBy(-10000)),new LinearLayout.LayoutParams(-1,dp(50)));
         scroll.addView(controls);
-        content.addView(scroll, new LinearLayout.LayoutParams(0, dp(302), 1f));
+        content.addView(scroll,new LinearLayout.LayoutParams(0,dp(302),1f));
         root.addView(content);
-        setContentView(root);
 
+        TextView langLabel = new TextView(this); langLabel.setText("AI Recap Voice Language"); langLabel.setTextColor(Color.WHITE); langLabel.setPadding(0,dp(10),0,0);
+        root.addView(langLabel);
+        languageSpinner = new Spinner(this);
+        String[] langs = {"မြန်မာ (Burmese)","English"};
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,langs);
+        languageSpinner.setAdapter(adapter);
+        root.addView(languageSpinner,new LinearLayout.LayoutParams(-1,dp(48)));
+
+        LinearLayout aiRow = new LinearLayout(this); aiRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button keyButton = makeButton("API Key",this::showApiKeyDialog);
+        aiRow.addView(keyButton,new LinearLayout.LayoutParams(0,dp(54),1f));
+        recapButton = makeButton("✨ Generate AI Recap Voice",this::generateRecap);
+        LinearLayout.LayoutParams rb = new LinearLayout.LayoutParams(0,dp(54),2f); rb.setMargins(dp(5),0,0,0);
+        aiRow.addView(recapButton,rb); root.addView(aiRow);
+
+        recapText = new TextView(this); recapText.setTextColor(0xffe6eaf2); recapText.setTextSize(14);
+        recapText.setText("AI recap script and audio status will appear here.");
+        ScrollView resultScroll = new ScrollView(this); resultScroll.addView(recapText);
+        root.addView(resultScroll,new LinearLayout.LayoutParams(-1,0,1f));
+        setContentView(root);
         createPlayer();
     }
 
     private void createPlayer() {
-        player = new ExoPlayer.Builder(this).build();
-        preview.setPlayer(player);
+        player = new ExoPlayer.Builder(this).build(); preview.setPlayer(player);
         player.addListener(new Player.Listener() {
             @Override public void onPlaybackStateChanged(int state) {
-                if (state == Player.STATE_BUFFERING) info.setText("Loading video…");
-                else if (state == Player.STATE_READY) info.setText("Video preview ready");
-                else if (state == Player.STATE_ENDED) playButton.setText("▶ Play");
+                if(state==Player.STATE_BUFFERING) info.setText("Loading video…");
+                else if(state==Player.STATE_READY) info.setText("Video preview ready");
+                else if(state==Player.STATE_ENDED) playButton.setText("▶ Play");
             }
             @Override public void onRenderedFirstFrame() {
                 info.setText("Video preview ready");
-                // Leave the decoded first frame visible while paused.
-                if (player != null && player.getCurrentPosition() < 250) {
-                    player.pause();
-                    playButton.setText("▶ Play");
-                }
+                if(player!=null && player.getCurrentPosition()<250){player.pause();playButton.setText("▶ Play");}
             }
-            @Override public void onPlayerError(androidx.media3.common.PlaybackException error) {
-                info.setText("Cannot play this video format");
-            }
+            @Override public void onPlayerError(androidx.media3.common.PlaybackException error){info.setText("Cannot play this video format");}
         });
     }
 
     private void pickVideo() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.setType("video/*");
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(intent, 7);
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.setType("video/*"); i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(i,7);
     }
 
-    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == 7 && resultCode == RESULT_OK && data != null && data.getData() != null) {
-            selectedVideo = data.getData();
-            try {
-                getContentResolver().takePersistableUriPermission(selectedVideo, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } catch (Exception ignored) { }
-            info.setText("Preparing preview…");
-            playButton.setText("▶ Play");
-            player.setMediaItem(MediaItem.fromUri(selectedVideo));
-            player.prepare();
-            // Decode a real frame so the editor preview is not left as a black surface.
-            player.play();
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==7 && resultCode==RESULT_OK && data!=null && data.getData()!=null){
+            selectedVideo=data.getData();
+            try{getContentResolver().takePersistableUriPermission(selectedVideo,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
+            selectedName=queryDisplayName(selectedVideo);
+            info.setText("Preparing preview…"); playButton.setText("▶ Play");
+            player.setMediaItem(MediaItem.fromUri(selectedVideo)); player.prepare(); player.play();
         }
     }
 
-    private void togglePlayback() {
-        if (selectedVideo == null) { pickVideo(); return; }
-        if (player.isPlaying()) pausePlayback();
-        else { player.play(); playButton.setText("Ⅱ Playing"); }
+    private String queryDisplayName(Uri uri){
+        String name="video.mp4";
+        try(android.database.Cursor c=getContentResolver().query(uri,null,null,null,null)){
+            if(c!=null && c.moveToFirst()){int ix=c.getColumnIndex(OpenableColumns.DISPLAY_NAME);if(ix>=0)name=c.getString(ix);}
+        }catch(Exception ignored){}
+        return name;
     }
 
-    private void pausePlayback() {
-        if (player != null) {
-            player.pause();
-            playButton.setText("▶ Play");
+    private void showApiKeyDialog(){
+        EditText input=new EditText(this); input.setSingleLine(true); input.setHint("Paste Gemini API Key");
+        input.setInputType( android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD );
+        String old=getPreferences(0).getString("gemini_key","");
+        input.setText(old);
+        new AlertDialog.Builder(this).setTitle("Gemini API Key").setMessage("Your key is stored on this device. A network connection is required for AI processing.")
+          .setView(input).setPositiveButton("Save",(d,w)->{getPreferences(0).edit().putString("gemini_key",input.getText().toString().trim()).apply();Toast.makeText(this,"API Key saved",Toast.LENGTH_SHORT).show();})
+          .setNegativeButton("Cancel",null).show();
+    }
+
+    private void generateRecap(){
+        if(selectedVideo==null){Toast.makeText(this,"အရင် Video ရွေးပါ",Toast.LENGTH_SHORT).show();return;}
+        String key=getPreferences(0).getString("gemini_key","");
+        if(key.isEmpty()){showApiKeyDialog();return;}
+        final boolean burmese=languageSpinner.getSelectedItemPosition()==0;
+        recapButton.setEnabled(false); recapText.setText("Video ကို AI ဆီပို့နေပါတယ်…\\nPlease keep the app open and maintain internet access.");
+        executor.execute(()->{
+            try{
+                File video=copyUriToCache(selectedVideo);
+                JSONObject file=uploadVideo(video,key);
+                String fileName=file.optString("name");
+                String fileUri=file.optString("uri");
+                String mime=file.optString("mimeType","video/mp4");
+                waitForActive(fileName,key);
+                String script=analyzeVideo(fileUri,mime,key,burmese);
+                runOnUiThread(()->recapText.setText("AI Recap Script\\n\\n"+script+"\\n\\nအသံဖန်တီးနေပါတယ်…"));
+                byte[] wav=makeSpeech(script,key,burmese);
+                String saved=saveAudio(wav,selectedName);
+                runOnUiThread(()->{
+                    recapText.setText("AI RECAP COMPLETED\\n\\n"+script+"\\n\\nAudio saved:\\n"+saved+"\\n\\nAudio ကို Music/VM2 Recap folder ထဲမှာ ရှာနိုင်ပါတယ်။");
+                    Toast.makeText(this,"Recap Voice ထုတ်ပြီးပါပြီ",Toast.LENGTH_LONG).show();
+                });
+            }catch(Exception e){
+                String msg=e.getMessage()==null?e.toString():e.getMessage();
+                runOnUiThread(()->recapText.setText("AI Recap မအောင်မြင်ပါ။\\n"+msg));
+            }finally{runOnUiThread(()->recapButton.setEnabled(true));}
+        });
+    }
+
+    private File copyUriToCache(Uri uri)throws Exception{
+        File f=File.createTempFile("vm2_video_",".mp4",getCacheDir());
+        try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(f)){
+            if(in==null)throw new Exception("Cannot read selected video");
+            byte[] b=new byte[1024*1024];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
+        }
+        return f;
+    }
+
+    private JSONObject uploadVideo(File file,String key)throws Exception{
+        String mime="video/mp4";
+        HttpURLConnection start=(HttpURLConnection)new URL("https://generativelanguage.googleapis.com/upload/v1beta/files?key="+URLEncoder.encode(key,"UTF-8")).openConnection();
+        start.setRequestMethod("POST");start.setDoOutput(true);start.setConnectTimeout(30000);start.setReadTimeout(30000);
+        start.setRequestProperty("X-Goog-Upload-Protocol","resumable");start.setRequestProperty("X-Goog-Upload-Command","start");
+        start.setRequestProperty("X-Goog-Upload-Header-Content-Length",String.valueOf(file.length()));
+        start.setRequestProperty("X-Goog-Upload-Header-Content-Type",mime);start.setRequestProperty("Content-Type","application/json");
+        byte[] meta=new JSONObject().put("file",new JSONObject().put("display_name",file.getName())).toString().getBytes("UTF-8");
+        try(OutputStream o=start.getOutputStream()){o.write(meta);}
+        int code=start.getResponseCode();if(code<200||code>=300)throw new Exception("Video upload start failed: "+readResponse(start));
+        String uploadUrl=start.getHeaderField("X-Goog-Upload-URL");start.disconnect();
+        if(uploadUrl==null)throw new Exception("Google upload URL မရပါ");
+        HttpURLConnection up=(HttpURLConnection)new URL(uploadUrl).openConnection();
+        up.setRequestMethod("POST");up.setDoOutput(true);up.setConnectTimeout(60000);up.setReadTimeout(120000);
+        up.setRequestProperty("Content-Length",String.valueOf(file.length()));up.setRequestProperty("X-Goog-Upload-Offset","0");
+        up.setRequestProperty("X-Goog-Upload-Command","upload, finalize");up.setFixedLengthStreamingMode(file.length());
+        try(InputStream in=new FileInputStream(file);OutputStream out=up.getOutputStream()){byte[] b=new byte[1024*1024];int n;while((n=in.read(b))!=-1)out.write(b,0,n);}
+        int c=up.getResponseCode();String body=readResponse(up);up.disconnect();
+        if(c<200||c>=300)throw new Exception("Video upload failed: "+body);
+        JSONObject obj=new JSONObject(body).optJSONObject("file");if(obj==null)throw new Exception("Upload response missing file");
+        return obj;
+    }
+
+    private void waitForActive(String name,String key)throws Exception{
+        for(int i=0;i<60;i++){
+            HttpURLConnection c=(HttpURLConnection)new URL("https://generativelanguage.googleapis.com/v1beta/"+name+"?key="+URLEncoder.encode(key,"UTF-8")).openConnection();
+            c.setConnectTimeout(20000);c.setReadTimeout(30000);
+            int code=c.getResponseCode();String body=readResponse(c);c.disconnect();
+            if(code<200||code>=300)throw new Exception("File status error: "+body);
+            JSONObject f=new JSONObject(body);String state=f.optString("state");
+            if("ACTIVE".equals(state))return;if("FAILED".equals(state))throw new Exception("Google က Video processing မလုပ်နိုင်ပါ");
+            Thread.sleep(5000);
+        }
+        throw new Exception("Video processing အချိန်ကြာလွန်းနေပါတယ်။ ပြန်ကြိုးစားပါ");
+    }
+
+    private String analyzeVideo(String uri,String mime,String key,boolean burmese)throws Exception{
+        String language=burmese?"natural conversational Burmese (Myanmar language)":"natural fluent English";
+        String prompt="You are an expert short-form video recap writer and audiovisual story analyst. Watch and listen to the ENTIRE supplied video. Understand its actual events, dialogue, topic, mood, chronology and important details, regardless of the source language. Create a compelling, accurate recap in "+language+". Do not translate mechanically. Start with a powerful first-second hook, then tell events in clear chronological order with curiosity, suspense and emotion appropriate to the actual content. Do not invent scenes, facts, dialogue or motives. Do not reveal later events before they happen. Avoid generic filler and repeated phrases. Write narration that sounds natural when spoken aloud. Target about 90 seconds of narration, adjust to the amount of meaningful content. Output ONLY the narration script, no title, no markdown, no timestamps, no stage directions.";
+        JSONObject partFile=new JSONObject().put("file_data",new JSONObject().put("mime_type",mime).put("file_uri",uri));
+        JSONObject partText=new JSONObject().put("text",prompt);
+        JSONObject body=new JSONObject().put("contents",new JSONArray().put(new JSONObject().put("parts",new JSONArray().put(partText).put(partFile))))
+          .put("generationConfig",new JSONObject().put("temperature",0.75).put("maxOutputTokens",5000));
+        JSONObject response=postJson("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key="+URLEncoder.encode(key,"UTF-8"),body);
+        JSONArray candidates=response.optJSONArray("candidates");if(candidates==null||candidates.length()==0)throw new Exception("AI script မရပါ: "+response);
+        JSONObject content=candidates.getJSONObject(0).optJSONObject("content");JSONArray parts=content==null?null:content.optJSONArray("parts");
+        StringBuilder s=new StringBuilder();if(parts!=null)for(int i=0;i<parts.length();i++)s.append(parts.getJSONObject(i).optString("text",""));
+        String script=s.toString().trim();if(script.isEmpty())throw new Exception("AI က Recap Script မထုတ်ပေးနိုင်ပါ");return script;
+    }
+
+    private byte[] makeSpeech(String script,String key,boolean burmese)throws Exception{
+        JSONObject speechConfig=new JSONObject().put("voiceConfig",new JSONObject().put("prebuiltVoiceConfig",new JSONObject().put("voiceName","Kore")))
+          .put("languageCode",burmese?"my-MM":"en-US");
+        JSONObject part=new JSONObject().put("text","Read the following narration naturally with expressive documentary recap delivery. Use clear pronunciation, emotionally appropriate pacing, suspense where suitable, and no extra words.\\n\\n"+script);
+        JSONObject body=new JSONObject().put("contents",new JSONArray().put(new JSONObject().put("parts",new JSONArray().put(part))))
+          .put("generationConfig",new JSONObject().put("responseModalities",new JSONArray().put("AUDIO")).put("speechConfig",speechConfig));
+        JSONObject response=postJson("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key="+URLEncoder.encode(key,"UTF-8"),body);
+        JSONArray candidates=response.optJSONArray("candidates");if(candidates==null||candidates.length()==0)throw new Exception("TTS audio မရပါ: "+response);
+        JSONArray parts=candidates.getJSONObject(0).getJSONObject("content").getJSONArray("parts");
+        for(int i=0;i<parts.length();i++){
+            JSONObject inline=parts.getJSONObject(i).optJSONObject("inlineData");
+            if(inline!=null && inline.has("data"))return Base64.decode(inline.getString("data"),Base64.DEFAULT);
+        }
+        throw new Exception("TTS response ထဲမှာ audio မပါပါ");
+    }
+
+    private JSONObject postJson(String address,JSONObject body)throws Exception{
+        HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();
+        c.setRequestMethod("POST");c.setDoOutput(true);c.setConnectTimeout(30000);c.setReadTimeout(180000);
+        c.setRequestProperty("Content-Type","application/json; charset=UTF-8");
+        byte[] bytes=body.toString().getBytes("UTF-8");c.setFixedLengthStreamingMode(bytes.length);
+        try(OutputStream out=c.getOutputStream()){out.write(bytes);}
+        int code=c.getResponseCode();String response=readResponse(c);c.disconnect();
+        if(code<200||code>=300)throw new Exception("Gemini API error ("+code+"): "+response);
+        return new JSONObject(response);
+    }
+
+    private String readResponse(HttpURLConnection c)throws Exception{
+        InputStream in=(c.getResponseCode()>=400)?c.getErrorStream():c.getInputStream();
+        if(in==null)return "";ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;
+        while((n=in.read(b))!=-1)out.write(b,0,n);in.close();return out.toString("UTF-8");
+    }
+
+    private String saveAudio(byte[] wav,String source)throws Exception{
+        String base=source.replaceAll("\\\\.[^.]+$","").replaceAll("[^A-Za-z0-9_-]","_");
+        String name="VM2_Recap_"+base+"_"+System.currentTimeMillis()+".wav";
+        if(android.os.Build.VERSION.SDK_INT>=29){
+            ContentValues values=new ContentValues();values.put(MediaStore.MediaColumns.DISPLAY_NAME,name);
+            values.put(MediaStore.MediaColumns.MIME_TYPE,"audio/wav");
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_MUSIC+"/VM2 Recap");
+            Uri out=getContentResolver().insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,values);
+            if(out==null)throw new Exception("Audio file create မလုပ်နိုင်ပါ");
+            try(OutputStream stream=getContentResolver().openOutputStream(out)){stream.write(wav);}
+            return "Music/VM2 Recap/"+name;
+        }else{
+            File dir=new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),"VM2 Recap");
+            if(!dir.exists())dir.mkdirs();File out=new File(dir,name);
+            try(FileOutputStream stream=new FileOutputStream(out)){stream.write(wav);}
+            return out.getAbsolutePath();
         }
     }
 
-    private void stopPlayback() {
-        if (player != null && selectedVideo != null) {
-            player.pause();
-            player.seekTo(0);
-            playButton.setText("▶ Play");
-        }
-    }
-
-    private void restartPlayback() {
-        if (player != null && selectedVideo != null) {
-            player.seekTo(0);
-            player.play();
-            playButton.setText("Ⅱ Playing");
-        }
-    }
-
-    private void seekBy(long amount) {
-        if (player != null && selectedVideo != null) {
-            long target = Math.max(0, player.getCurrentPosition() + amount);
-            player.seekTo(target);
-        }
-    }
-
-    @Override protected void onStop() {
-        super.onStop();
-        if (player != null) player.pause();
-    }
-
-    @Override protected void onDestroy() {
-        if (preview != null) preview.setPlayer(null);
-        if (player != null) { player.release(); player = null; }
-        super.onDestroy();
-    }
+    private void togglePlayback(){if(selectedVideo==null){pickVideo();return;}if(player.isPlaying())pausePlayback();else{player.play();playButton.setText("Ⅱ Playing");}}
+    private void pausePlayback(){if(player!=null){player.pause();playButton.setText("▶ Play");}}
+    private void stopPlayback(){if(player!=null&&selectedVideo!=null){player.pause();player.seekTo(0);playButton.setText("▶ Play");}}
+    private void restartPlayback(){if(player!=null&&selectedVideo!=null){player.seekTo(0);player.play();playButton.setText("Ⅱ Playing");}}
+    private void seekBy(long ms){if(player!=null&&selectedVideo!=null)player.seekTo(Math.max(0,player.getCurrentPosition()+ms));}
+    @Override protected void onStop(){super.onStop();if(player!=null)player.pause();}
+    @Override protected void onDestroy(){if(preview!=null)preview.setPlayer(null);if(player!=null){player.release();player=null;}executor.shutdown();super.onDestroy();}
 }
