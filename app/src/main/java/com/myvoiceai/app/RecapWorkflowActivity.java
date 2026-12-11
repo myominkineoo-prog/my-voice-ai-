@@ -109,12 +109,19 @@ public class RecapWorkflowActivity extends Activity {
                 case MotionEvent.ACTION_UP:return true;
             }return true;
         });
-        LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(-1,(int)(getResources().getDisplayMetrics().widthPixels*.48));
-        vp.bottomMargin=10;videoCard.addView(previewFrame,vp);
+        LinearLayout thumbTools=new LinearLayout(this);thumbTools.setOrientation(0);thumbTools.setGravity(Gravity.CENTER_VERTICAL);
+        int thumbHeight=(int)(getResources().getDisplayMetrics().widthPixels*.48);
+        LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(0,thumbHeight,7f);thumbTools.addView(previewFrame,vp);
+        ScrollView quickPanel=new ScrollView(this);quickPanel.setVerticalScrollBarEnabled(true);
+        LinearLayout quickColumn=column();quickColumn.setPadding(5,3,5,3);
+        Button pick=button("＋ Video",0xFF2869C7),quickSrt=button("＋ SRT",0xFF267A68),quickPlay=button("▶ Play",0xFF344665);
+        for(Button q:new Button[]{pick,quickSrt,quickPlay}){q.setTextSize(11);q.setMinHeight(46);q.setPadding(2,2,2,2);LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-1,-2);qp.bottomMargin=7;quickColumn.addView(q,qp);}
+        pick.setOnClickListener(v->pickVideo());quickSrt.setOnClickListener(v->pickSrt());
+        quickPlay.setOnClickListener(v->{if(preview.isPlaying())preview.pause();else preview.start();});
+        quickPanel.addView(quickColumn);LinearLayout.LayoutParams qpp=new LinearLayout.LayoutParams(0,thumbHeight,3f);thumbTools.addView(quickPanel,qpp);
+        vp.bottomMargin=10;videoCard.addView(thumbTools);
         videoName=txt("Video မရွေးရသေးပါ",13,0xFFD3DDF0,false);videoCard.addView(videoName);
         gap(videoCard,8);
-        Button pick=button("＋  Video ရွေးမယ်",0xFF2869C7);videoCard.addView(pick);
-        pick.setOnClickListener(v->pickVideo());
 
         LinearLayout langCard=card(page);heading(langCard,"02  •  ဘာသာစကားရွေးချယ်မှု");
         String[] langs={"မြန်မာ","English","မြန်မာ + English"};
