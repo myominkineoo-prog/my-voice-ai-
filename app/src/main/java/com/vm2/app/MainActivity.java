@@ -86,6 +86,9 @@ public class MainActivity extends Activity {
     private LinearLayout editorRoot, toolPanel;
     private SeekBar timelineSeek;
     private TextView timelineTime, toolTitle;
+    private TimelineView timelineView;
+    private long videoDurationMs=0, voiceDurationMs=0;
+    private String selectedTextName="";
     private final java.util.ArrayList<Long> splitPoints = new java.util.ArrayList<>();
     private String activeTool = "Select";
 
@@ -178,36 +181,29 @@ public class MainActivity extends Activity {
 
         LinearLayout timelineHeader=new LinearLayout(this);
         timelineHeader.setGravity(Gravity.CENTER_VERTICAL);
-        TextView timelineLabel=editorText("TIMELINE",10,0xffd0d0d0);
-        timelineHeader.addView(timelineLabel,new LinearLayout.LayoutParams(0,dp(24),1));
-        timelineHeader.addView(makeButton("＋ Media",this::pickVideo),new LinearLayout.LayoutParams(dp(90),dp(30)));
+        TextView timelineLabel=editorText("MULTI-TRACK TIMELINE",10,0xfff0f0f0);
+        timelineHeader.addView(timelineLabel,new LinearLayout.LayoutParams(0,dp(25),1));
+        timelineHeader.addView(makeButton("＋ Video",this::pickVideo),new LinearLayout.LayoutParams(dp(82),dp(30)));
+        timelineHeader.addView(makeButton("＋ Audio",this::pickVoice),new LinearLayout.LayoutParams(dp(82),dp(30)));
+        timelineHeader.addView(makeButton("＋ Text",this::pickTextLayer),new LinearLayout.LayoutParams(dp(76),dp(30)));
         editorRoot.addView(timelineHeader);
-
         HorizontalScrollView timelineScroll=new HorizontalScrollView(this);
-        timelineScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout lanes=new LinearLayout(this);
-        lanes.setOrientation(LinearLayout.VERTICAL);
-        lanes.setPadding(dp(2),dp(2),dp(2),dp(2));
-        String[] laneNames={"VIDEO","AUDIO","TEXT"};
-        for(int n=0;n<laneNames.length;n++){
-            LinearLayout lane=new LinearLayout(this);
-            lane.setGravity(Gravity.CENTER_VERTICAL);
-            TextView label=editorText(laneNames[n],9,0xffc8c8c8);
-            label.setGravity(Gravity.CENTER);
-            label.setBackgroundColor(0xff292a30);
-            lane.addView(label,new LinearLayout.LayoutParams(dp(52),dp(30)));
-            TextView clip=editorText(n==0?(selectedVideo==null?"＋ Add video clip":selectedName):"＋ Add "+laneNames[n].toLowerCase()+" layer",10,Color.WHITE);
-            clip.setGravity(Gravity.CENTER);
-            clip.setBackgroundColor(n==0?0xff315c87:(n==1?0xff426b4c:0xff6a527d));
-            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(dp(225),dp(30));
-            cp.setMargins(dp(3),0,0,0);
-            lane.addView(clip,cp);
-            if(n==0)clip.setOnClickListener(v->pickVideo());
-            if(n==1)clip.setOnClickListener(v->pickVoice());
-            lanes.addView(lane,new LinearLayout.LayoutParams(-2,dp(33)));
-        }
-        timelineScroll.addView(lanes);
-        editorRoot.addView(timelineScroll,new LinearLayout.LayoutParams(-1,dp(105)));
+        timelineScroll.setHorizontalScrollBarEnabled(true);
+        timelineView=new TimelineView();
+        timelineScroll.addView(timelineView,new HorizontalScrollView.LayoutParams(Math.max(dp(760),getResources().getDisplayMetrics().widthPixels-dp(16)),dp(174)));
+        editorRoot.addView(timelineScroll,new LinearLayout.LayoutParams(-1,dp(176)));
+        LinearLayout rangeActions=new LinearLayout(this);
+        rangeActions.setGravity(Gravity.CENTER_VERTICAL);
+        rangeActions.addView(makeButton("◀ Playhead",()->{if(player!=null)player.seekTo(0);}),new LinearLayout.LayoutParams(0,dp(34),1));
+        rangeActions.addView(makeButton("Split",()->{
+            if(player!=null&&player.getCurrentPosition()>=0){
+                splitPoints.add(player.getCurrentPosition());
+                if(timelineView!=null)timelineView.invalidate();
+                toolTitle.setText("Split marker added at "+formatMs(player.getCurrentPosition()));
+            }
+        }),new LinearLayout.LayoutParams(0,dp(34),1));
+        rangeActions.addView(makeButton("Clear Marks",()->{splitPoints.clear();if(timelineView!=null)timelineView.invalidate();}),new LinearLayout.LayoutParams(0,dp(34),1));
+        editorRoot.addView(rangeActions,new LinearLayout.LayoutParams(-1,dp(36)));
 
         toolTitle=editorText("EDIT TOOLS",10,0xffe6e6e6);
         editorRoot.addView(toolTitle,new LinearLayout.LayoutParams(-1,dp(20)));
@@ -288,6 +284,97 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("VM2 AI Studio").setView(panel).setPositiveButton("Close",null).show();
     }
 
+    private void pickTextLayer(){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/x-subrip","text/plain"});
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(i,9);
+    }
+
+    private void refreshTimeline(){
+        if(timelineView!=null)timelineView.invalidate();
+    }
+
+    private class TimelineView extends View {
+        private final android.graphics.Paint p=new android.graphics.Paint(3);
+        private float downX;
+        TimelineView(){super(MainActivity.this);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+        @Override protected void onDraw(android.graphics.Canvas c){
+            super.onDraw(c);
+            float density=getResources().getDisplayMetrics().density;
+            float left=dp(78), right=getWidth()-dp(12);
+            long total=Math.max(videoDurationMs,voiceDurationMs);
+            if(total<=0&&player!=null&&player.getDuration()>0)total=player.getDuration();
+            if(total<=0)total=60000;
+            float span=Math.max(dp(420),right-left);
+            float scale=span/(float)total;
+            c.drawColor(0xff111318);
+            p.setTextSize(dp(10));p.setColor(0xffaeb4c0);
+            for(int n=0;n<=4;n++){
+                float x=left+span*n/4f;
+                c.drawLine(x,dp(4),x,dp(169),p);
+                c.drawText(formatMs(total*n/4),x+dp(2),dp(11),p);
+            }
+            String[] labels={"VIDEO","AUDIO / MP3","EFFECTS","TEXT / CAPTION"};
+            for(int n=0;n<4;n++){
+                float y=dp(22+n*37);
+                p.setColor(0xff252a33);c.drawRoundRect(left,y,right,y+dp(31),dp(4),dp(4),p);
+                p.setColor(0xffd7dbe3);p.setTextSize(dp(9));c.drawText(labels[n],dp(4),y+dp(19),p);
+            }
+            if(selectedVideo!=null){
+                float w=Math.max(dp(8),videoDurationMs*scale);
+                p.setColor(0xff28689b);c.drawRoundRect(left,dp(22),Math.min(right,left+w),dp(53),dp(4),dp(4),p);
+                p.setColor(Color.WHITE);p.setTextSize(dp(10));
+                c.drawText(selectedName+"  •  "+formatMs(videoDurationMs),left+dp(7),dp(41),p);
+            }else drawEmpty(c,left,dp(42),"＋ Select Video");
+            if(selectedVoiceUri!=null){
+                float w=Math.max(dp(8),voiceDurationMs*scale);
+                p.setColor(0xff39764d);c.drawRoundRect(left,dp(59),Math.min(right,left+w),dp(90),dp(4),dp(4),p);
+                p.setColor(Color.WHITE);p.setTextSize(dp(10));
+                c.drawText(selectedVoiceName+"  •  "+formatMs(voiceDurationMs),left+dp(7),dp(78),p);
+            }else drawEmpty(c,left,dp(79),"＋ Add MP3");
+            String effects="";
+            if(blurSigma>0.05f)effects+="Blur  ";
+            if(Math.abs(brightness)>0.001f||Math.abs(contrast-1f)>0.001f||redScale!=1f||greenScale!=1f||blueScale!=1f)effects+="Color  ";
+            if(cropScale>1.001f)effects+="Crop  ";
+            if(videoSpeed!=1f)effects+="Speed "+videoSpeed+"x  ";
+            if(effects.isEmpty())effects="No effects applied";
+            p.setColor(0xff7452a3);c.drawRoundRect(left,dp(96),right,dp(127),dp(4),dp(4),p);
+            p.setColor(Color.WHITE);p.setTextSize(dp(10));c.drawText(effects,left+dp(7),dp(115),p);
+            p.setColor(0xffa36b32);c.drawRoundRect(left,dp(133),right,dp(164),dp(4),dp(4),p);
+            p.setColor(Color.WHITE);
+            c.drawText(selectedTextName.isEmpty()?"＋ Import SRT / Text layer":selectedTextName,left+dp(7),dp(152),p);
+            if(player!=null&&player.getDuration()>0){
+                float x=left+Math.min(span,player.getCurrentPosition()*scale);
+                p.setColor(0xffffcf45);p.setStrokeWidth(dp(2));c.drawLine(x,dp(15),x,dp(168),p);
+                p.setStyle(android.graphics.Paint.Style.FILL);
+                p.drawCircle(x,dp(15),dp(4),p);
+            }
+            p.setColor(0xff9ca3af);p.setTextSize(dp(9));
+            c.drawText("Tap timeline to move playhead  •  Split adds an edit marker",left,dp(173),p);
+        }
+        private void drawEmpty(android.graphics.Canvas c,float x,float y,String label){
+            p.setColor(0xff454b56);p.setTextSize(dp(10));c.drawText(label,x+dp(7),y,p);
+        }
+        @Override public boolean onTouchEvent(MotionEvent e){
+            if(e.getAction()==MotionEvent.ACTION_DOWN){downX=e.getX();return true;}
+            if(e.getAction()==MotionEvent.ACTION_UP){
+                if(player!=null&&player.getDuration()>0){
+                    float left=dp(78),span=Math.max(dp(420),getWidth()-dp(90));
+                    float fraction=Math.max(0,Math.min(1,(e.getX()-left)/span));
+                    player.seekTo((long)(player.getDuration()*fraction));
+                    timelineTime.setText(formatMs(player.getCurrentPosition())+" / "+formatMs(player.getDuration()));
+                    timelineSeek.setProgress((int)(fraction*1000));
+                    invalidate();
+                }
+                performClick();return true;
+            }
+            return true;
+        }
+        @Override public boolean performClick(){super.performClick();return true;}
+    }
+
     private String formatMs(long ms){
         long sec=Math.max(0,ms/1000);return String.format(java.util.Locale.US,"%02d:%02d",sec/60,sec%60);
     }
@@ -306,10 +393,12 @@ public class MainActivity extends Activity {
         player.setVideoEffects(Collections.emptyList());
         player.addListener(new Player.Listener() {
             @Override public void onPlaybackStateChanged(int state) {
+                if(state==Player.STATE_READY){videoDurationMs=Math.max(0,player.getDuration());refreshTimeline();}
                 if(state==Player.STATE_BUFFERING) info.setText("Loading video…");
                 else if(state==Player.STATE_READY) info.setText("Video preview ready");
                 else if(state==Player.STATE_ENDED) playButton.setText("▶ Play");
             }
+            @Override public void onIsPlayingChanged(boolean isPlaying){refreshTimeline();}
             @Override public void onRenderedFirstFrame() {
                 // Keep the preview running; pausing on the first rendered frame
                 // prevented users from seeing live crop and effect changes.
@@ -328,15 +417,22 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
         if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+        if(requestCode==9){
+            selectedTextName=queryDisplayName(data.getData());
+            refreshTimeline();
+            Toast.makeText(this,"Text / SRT layer ရွေးပြီးပါပြီ",Toast.LENGTH_SHORT).show();
+            return;
+        }
         if(requestCode==8){
             selectedVoiceUri=data.getData();try{getContentResolver().takePersistableUriPermission(selectedVoiceUri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
             selectedVoiceName=queryDisplayName(selectedVoiceUri);
+            voiceDurationMs=readDurationMs(selectedVoiceUri);refreshTimeline();
             if(voicePlayer!=null){voicePlayer.stop();voicePlayer.clearMediaItems();}
             recapText.setText("Selected MP3 Voice: "+selectedVoiceName+"\\nVolume: "+voiceVolume+"% | Speed: "+voiceSpeed+"x\\n▶ Play ကိုနှိပ်ပြီး Video + Voice ကိုတစ်ပြိုင်နက်နားထောင်ပါ");Toast.makeText(this,"MP3 ရွေးပြီးပါပြီ: "+selectedVoiceName,Toast.LENGTH_LONG).show();return;
         }
         if(requestCode==7){
             selectedVideo=data.getData();try{getContentResolver().takePersistableUriPermission(selectedVideo,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
-            selectedName=queryDisplayName(selectedVideo);info.setText("Preparing video preview…");playButton.setText("▶ Play All");
+            selectedName=queryDisplayName(selectedVideo);videoDurationMs=readDurationMs(selectedVideo);refreshTimeline();info.setText("Preparing video preview…");playButton.setText("▶ Play All");
             if(voicePlayer!=null)voicePlayer.pause();
             player.setVolume(originalVolume/100f);
             player.setMediaItem(MediaItem.fromUri(selectedVideo));
@@ -360,6 +456,12 @@ public class MainActivity extends Activity {
         Uri current=voicePlayer.getCurrentMediaItem()==null?null:voicePlayer.getCurrentMediaItem().localConfiguration.uri;
         if(!selectedVoiceUri.equals(current)){voicePlayer.setMediaItem(MediaItem.fromUri(selectedVoiceUri));voicePlayer.prepare();}
         voicePlayer.play();Toast.makeText(this,"MP3 Preview: "+voiceVolume+"% | "+voiceSpeed+"x",Toast.LENGTH_SHORT).show();
+    }
+
+    private long readDurationMs(Uri uri){
+        android.media.MediaMetadataRetriever r=new android.media.MediaMetadataRetriever();
+        try{r.setDataSource(this,uri);String d=r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);return d==null?0:Long.parseLong(d);}
+        catch(Exception e){return 0;}finally{try{r.release();}catch(Exception ignored){}}
     }
 
     private String queryDisplayName(Uri uri){
