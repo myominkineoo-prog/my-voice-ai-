@@ -165,8 +165,9 @@ public class MainActivity extends Activity {
                 else if(state==Player.STATE_ENDED) playButton.setText("▶ Play");
             }
             @Override public void onRenderedFirstFrame() {
+                // Keep the preview running; pausing on the first rendered frame
+                // prevented users from seeing live crop and effect changes.
                 info.setText("Video preview ready");
-                if(player!=null && player.getCurrentPosition()<250){player.pause();playButton.setText("▶ Play");}
             }
             @Override public void onPlayerError(androidx.media3.common.PlaybackException error){info.setText("Cannot play this video format");}
         });
@@ -189,10 +190,15 @@ public class MainActivity extends Activity {
         }
         if(requestCode==7){
             selectedVideo=data.getData();try{getContentResolver().takePersistableUriPermission(selectedVideo,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
-            selectedName=queryDisplayName(selectedVideo);info.setText("Preparing preview…");playButton.setText("▶ Play");
+            selectedName=queryDisplayName(selectedVideo);info.setText("Preparing video preview…");playButton.setText("▶ Play All");
             if(voicePlayer!=null)voicePlayer.pause();
             player.setVolume(originalVolume/100f);
-            player.setMediaItem(MediaItem.fromUri(selectedVideo));player.setPlaybackParameters(new PlaybackParameters(videoSpeed,1f));applyVideoEffects();player.prepare();info.setText("Preview ready • ▶ Play All ကိုနှိပ်ပါ");
+            player.setMediaItem(MediaItem.fromUri(selectedVideo));
+            player.setPlaybackParameters(new PlaybackParameters(videoSpeed,1f));
+            player.setVideoEffects(buildVideoEffects());
+            player.prepare();
+            player.play(); // Render a real frame immediately so effect changes are visible.
+            info.setText("Preview playing • Effect ကိုပြင်နိုင်ပါပြီ");
         }
     }
 
@@ -420,7 +426,17 @@ public class MainActivity extends Activity {
     }
     private void applyVideoEffects(){
         if(player==null)return;
-        try{player.setVideoEffects(buildVideoEffects());}catch(Exception e){Toast.makeText(this,"Effect preview မရပါ: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+        try{
+            player.setVideoEffects(buildVideoEffects());
+            // ExoPlayer applies GL effects to newly rendered frames. Keep a
+            // selected preview moving so the user can see each slider change.
+            if(selectedVideo!=null && player.getPlaybackState()==Player.STATE_READY && !player.isPlaying()){
+                player.play();
+            }
+        }catch(Exception e){
+            info.setText("Effect preview error: "+e.getMessage());
+            Toast.makeText(this,"Effect preview မရပါ: "+e.getMessage(),Toast.LENGTH_LONG).show();
+        }
     }
     private java.util.List<Effect> buildVideoEffects(){
         java.util.ArrayList<Effect> effects=new java.util.ArrayList<>();
@@ -435,7 +451,7 @@ public class MainActivity extends Activity {
     private void showCropDialog(){
         LinearLayout box=new LinearLayout(this);box.setPadding(dp(18),dp(8),dp(18),dp(8));box.setOrientation(LinearLayout.VERTICAL);
         TextView note=new TextView(this);note.setText("Preview ကိုကြည့်ရင်း Crop အလျော့အတင်း ချိန်ပါ။ Play လုပ်ထားလျှင် ပြောင်းလဲမှုကို တိုက်ရိုက်မြင်နိုင်ပါမယ်။");note.setTextColor(0xffcbd5e1);box.addView(note);
-        addEffectSlider(box,"Crop amount",0,70,Math.round(cropAmount*100),v->{cropAmount=v/100f;applyVideoEffects();});
+        addEffectSlider(box,"Crop amount (0–45%)",0,45,Math.round(cropAmount*100),v->{cropAmount=v/100f;applyVideoEffects();});
         ScrollView scroll=new ScrollView(this);scroll.addView(box);
         new AlertDialog.Builder(this).setTitle("Crop / Aspect Ratio • Live Preview").setView(scroll).setPositiveButton("Done",null).setNegativeButton("Reset",(d,w)->{cropAmount=0;applyVideoEffects();}).show();
     }
