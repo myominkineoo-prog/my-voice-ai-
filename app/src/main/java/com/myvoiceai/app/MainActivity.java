@@ -141,12 +141,12 @@ public class MainActivity extends Activity {
         generate.setOnClickListener(v -> generateAudio());
         page.addView(card);
         Button editor = new Button(this);
-        editor.setText("🎬   Video Recap Studio");
+        editor.setText("⚡   One-Click Recap Studio");
         editor.setAllCaps(false); editor.setTextSize(17); editor.setTextColor(Color.WHITE);
         editor.setTypeface(null,Typeface.BOLD); editor.setBackground(shape(0xFF8A45E8,18,0));
         LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1,60);
         ep.topMargin=16; page.addView(editor,ep);
-        editor.setOnClickListener(v -> startActivity(new Intent(this, EditorActivity.class)));
+        editor.setOnClickListener(v -> startActivity(new Intent(this, RecapWorkflowActivity.class)));
         scroll.addView(page); setContentView(scroll);
     }
 
