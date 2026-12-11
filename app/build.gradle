@@ -7,8 +7,8 @@ android {
         applicationId 'com.myvoiceai.app'
         minSdk 24
         targetSdk 35
-        versionCode 9
-        versionName '9.0'
+        versionCode 10
+        versionName '10.0'
     }
 }
 dependencies {
