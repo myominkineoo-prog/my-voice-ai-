@@ -103,6 +103,7 @@ public class MainActivity extends Activity {
         controls.addView(makeButton("♫ Select MP3 Voice",this::pickVoice),new LinearLayout.LayoutParams(-1,dp(46)));
         controls.addView(makeButton("▶ Play MP3",this::playVoicePreview),new LinearLayout.LayoutParams(-1,dp(46)));
         controls.addView(makeButton("Ⅱ Pause MP3",this::pauseVoicePreview),new LinearLayout.LayoutParams(-1,dp(46)));
+        controls.addView(makeButton("■ Stop MP3",()->{if(voicePlayer!=null){voicePlayer.stop();voicePlayer.clearMediaItems();}}),new LinearLayout.LayoutParams(-1,dp(46)));
         controls.addView(makeButton("Blur Effect",this::showBlurDialog),new LinearLayout.LayoutParams(-1,dp(46)));
         controls.addView(makeButton("Color Effect",this::showColorDialog),new LinearLayout.LayoutParams(-1,dp(46)));
         playButton = makeButton("▶ Play",this::togglePlayback);
@@ -143,7 +144,9 @@ public class MainActivity extends Activity {
 
     private void createPlayer() {
         player = new ExoPlayer.Builder(this).build(); preview.setPlayer(player);
+        player.setVolume(originalVolume/100f);
         voicePlayer = new ExoPlayer.Builder(this).build();
+        voicePlayer.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true);
         player.setVideoEffects(Collections.emptyList());
         player.addListener(new Player.Listener() {
             @Override public void onPlaybackStateChanged(int state) {
@@ -177,6 +180,8 @@ public class MainActivity extends Activity {
         if(requestCode==7){
             selectedVideo=data.getData();try{getContentResolver().takePersistableUriPermission(selectedVideo,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
             selectedName=queryDisplayName(selectedVideo);info.setText("Preparing preview…");playButton.setText("▶ Play");
+            if(voicePlayer!=null)voicePlayer.pause();
+            player.setVolume(originalVolume/100f);
             player.setMediaItem(MediaItem.fromUri(selectedVideo));player.setPlaybackParameters(new PlaybackParameters(videoSpeed,1f));applyVideoEffects();player.prepare();player.play();
         }
     }
@@ -186,8 +191,9 @@ public class MainActivity extends Activity {
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,8);
     }
     private void playVoicePreview(){
-        if(selectedVoiceUri==null){Toast.makeText(this,"အရင် MP3 Voice ရွေးပါ",Toast.LENGTH_SHORT).show();return;}
-        if(voicePlayer==null)voicePlayer=new ExoPlayer.Builder(this).build();
+        if(selectedVoiceUri==null){Toast.makeText(this,"အရင် Voice MP3 ဖိုင်ရွေးပါ",Toast.LENGTH_SHORT).show();return;}
+        if(player!=null)player.pause();
+        if(voicePlayer==null){voicePlayer=new ExoPlayer.Builder(this).build();voicePlayer.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT,true);}
         voicePlayer.setVolume(voiceVolume/100f);voicePlayer.setPlaybackParameters(new PlaybackParameters(voiceSpeed,1f));
         Uri current=voicePlayer.getCurrentMediaItem()==null?null:voicePlayer.getCurrentMediaItem().localConfiguration.uri;
         if(!selectedVoiceUri.equals(current)){voicePlayer.setMediaItem(MediaItem.fromUri(selectedVoiceUri));voicePlayer.prepare();}
@@ -379,13 +385,13 @@ public class MainActivity extends Activity {
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
         TextView h=new TextView(this);h.setText("MIX / SPEED SETTINGS");h.setTextColor(Color.WHITE);h.setTextSize(16);panel.addView(h);
         mixSettings=new TextView(this);mixSettings.setTextColor(0xffcbd5e1);panel.addView(mixSettings);
-        addMixSlider(panel,"Original Video Volume",35,0,100,v->{originalVolume=v;refreshMixSettings();});
+        addMixSlider(panel,"Original Video Volume",35,0,100,v->{originalVolume=v;if(player!=null)player.setVolume(v/100f);refreshMixSettings();});
         addMixSlider(panel,"AI Recap Volume",100,0,100,v->{recapVolume=v;refreshMixSettings();});
         addMixSlider(panel,"Video Speed",100,25,200,v->{videoSpeed=v/100f;if(player!=null)player.setPlaybackParameters(new PlaybackParameters(videoSpeed,1f));refreshMixSettings();});
         addMixSlider(panel,"Original Audio Speed",100,50,200,v->{originalAudioSpeed=v/100f;refreshMixSettings();});
         addMixSlider(panel,"AI Recap Script Target Speed",100,50,200,v->{recapSpeed=v/100f;refreshMixSettings();});
-        addMixSlider(panel,"Selected MP3 Volume",100,0,100,v->{voiceVolume=v;if(voicePlayer!=null)voicePlayer.setVolume(v/100f);refreshMixSettings();});
-        addMixSlider(panel,"Selected MP3 Speed",100,50,200,v->{voiceSpeed=v/100f;if(voicePlayer!=null)voicePlayer.setPlaybackParameters(new PlaybackParameters(voiceSpeed,1f));refreshMixSettings();});
+        addMixSlider(panel,"Selected Voice MP3 Volume",100,0,100,v->{voiceVolume=v;if(voicePlayer!=null)voicePlayer.setVolume(v/100f);refreshMixSettings();});
+        addMixSlider(panel,"Selected Voice MP3 Speed",100,25,300,v->{voiceSpeed=v/100f;if(voicePlayer!=null)voicePlayer.setPlaybackParameters(new PlaybackParameters(voiceSpeed,1f));refreshMixSettings();});
         settingsScroll.addView(panel);root.addView(settingsScroll,new LinearLayout.LayoutParams(-1,dp(220)));
         refreshMixSettings();
     }
@@ -535,7 +541,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void togglePlayback(){if(selectedVideo==null){pickVideo();return;}if(player.isPlaying())pausePlayback();else{player.setPlaybackParameters(new PlaybackParameters(videoSpeed,1f));player.play();playButton.setText("Ⅱ Playing");}}
+    private void togglePlayback(){if(selectedVideo==null){pickVideo();return;}if(voicePlayer!=null)voicePlayer.pause();if(player.isPlaying())pausePlayback();else{player.setVolume(originalVolume/100f);player.setPlaybackParameters(new PlaybackParameters(videoSpeed,1f));applyVideoEffects();player.play();playButton.setText("Ⅱ Playing");}}
     private void pausePlayback(){if(player!=null){player.pause();playButton.setText("▶ Play");}}
     private void stopPlayback(){if(player!=null&&selectedVideo!=null){player.pause();player.seekTo(0);playButton.setText("▶ Play");}}
     private void restartPlayback(){if(player!=null&&selectedVideo!=null){player.seekTo(0);player.play();playButton.setText("Ⅱ Playing");}}
