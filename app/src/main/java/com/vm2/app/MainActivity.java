@@ -20,6 +20,12 @@ import org.json.*;
 import android.util.Base64;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
+import androidx.media3.common.PlaybackParameters;
+import androidx.media3.common.Effect;
+import androidx.media3.effect.GaussianBlur;
+import androidx.media3.effect.Brightness;
+import androidx.media3.effect.Contrast;
+import androidx.media3.effect.RgbAdjustment;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.PlayerView;
 import androidx.media3.common.C;
@@ -41,6 +47,9 @@ import java.nio.ByteOrder;
 @UnstableApi
 public class MainActivity extends Activity {
     private ExoPlayer player;
+    private ExoPlayer voicePlayer;
+    private Uri selectedVoiceUri;
+    private String selectedVoiceName = "No MP3 selected";
     private PlayerView preview;
     private Uri selectedVideo;
     private Button playButton, recapButton;
@@ -52,6 +61,10 @@ public class MainActivity extends Activity {
     private File recapFile;
     private int originalVolume=35, recapVolume=100;
     private float videoSpeed=1f, originalAudioSpeed=1f, recapSpeed=1f;
+    private int voiceVolume=100;
+    private float voiceSpeed=1f;
+    private float blurSigma=0f, brightness=0f, contrast=1f;
+    private float redScale=1f, greenScale=1f, blueScale=1f;
 
     private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
@@ -86,7 +99,12 @@ public class MainActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout controls = new LinearLayout(this); controls.setOrientation(LinearLayout.VERTICAL);
-        controls.addView(makeButton("＋ Select Video",this::pickVideo),new LinearLayout.LayoutParams(-1,dp(50)));
+        controls.addView(makeButton("＋ Select Video",this::pickVideo),new LinearLayout.LayoutParams(-1,dp(46)));
+        controls.addView(makeButton("♫ Select MP3 Voice",this::pickVoice),new LinearLayout.LayoutParams(-1,dp(46)));
+        controls.addView(makeButton("▶ Play MP3",this::playVoicePreview),new LinearLayout.LayoutParams(-1,dp(46)));
+        controls.addView(makeButton("Ⅱ Pause MP3",this::pauseVoicePreview),new LinearLayout.LayoutParams(-1,dp(46)));
+        controls.addView(makeButton("Blur Effect",this::showBlurDialog),new LinearLayout.LayoutParams(-1,dp(46)));
+        controls.addView(makeButton("Color Effect",this::showColorDialog),new LinearLayout.LayoutParams(-1,dp(46)));
         playButton = makeButton("▶ Play",this::togglePlayback);
         controls.addView(playButton,new LinearLayout.LayoutParams(-1,dp(50)));
         controls.addView(makeButton("Ⅱ Pause",this::pausePlayback),new LinearLayout.LayoutParams(-1,dp(50)));
@@ -95,7 +113,7 @@ public class MainActivity extends Activity {
         controls.addView(makeButton("＋10 sec",()->seekBy(10000)),new LinearLayout.LayoutParams(-1,dp(50)));
         controls.addView(makeButton("−10 sec",()->seekBy(-10000)),new LinearLayout.LayoutParams(-1,dp(50)));
         scroll.addView(controls);
-        content.addView(scroll,new LinearLayout.LayoutParams(0,dp(302),1f));
+        content.addView(scroll,new LinearLayout.LayoutParams(0,dp(252),1f));
         root.addView(content);
 
         TextView langLabel = new TextView(this); langLabel.setText("AI Recap Voice Language"); langLabel.setTextColor(Color.WHITE); langLabel.setPadding(0,dp(10),0,0);
@@ -125,6 +143,8 @@ public class MainActivity extends Activity {
 
     private void createPlayer() {
         player = new ExoPlayer.Builder(this).build(); preview.setPlayer(player);
+        voicePlayer = new ExoPlayer.Builder(this).build();
+        player.setVideoEffects(Collections.emptyList());
         player.addListener(new Player.Listener() {
             @Override public void onPlaybackStateChanged(int state) {
                 if(state==Player.STATE_BUFFERING) info.setText("Loading video…");
@@ -147,14 +167,33 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
-        if(requestCode==7 && resultCode==RESULT_OK && data!=null && data.getData()!=null){
-            selectedVideo=data.getData();
-            try{getContentResolver().takePersistableUriPermission(selectedVideo,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
-            selectedName=queryDisplayName(selectedVideo);
-            info.setText("Preparing preview…"); playButton.setText("▶ Play");
-            player.setMediaItem(MediaItem.fromUri(selectedVideo)); player.prepare(); player.play();
+        if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+        if(requestCode==8){
+            selectedVoiceUri=data.getData();try{getContentResolver().takePersistableUriPermission(selectedVoiceUri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
+            selectedVoiceName=queryDisplayName(selectedVoiceUri);
+            if(voicePlayer!=null){voicePlayer.stop();voicePlayer.clearMediaItems();}
+            Toast.makeText(this,"MP3 ရွေးပြီးပါပြီ: "+selectedVoiceName,Toast.LENGTH_LONG).show();playVoicePreview();return;
+        }
+        if(requestCode==7){
+            selectedVideo=data.getData();try{getContentResolver().takePersistableUriPermission(selectedVideo,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
+            selectedName=queryDisplayName(selectedVideo);info.setText("Preparing preview…");playButton.setText("▶ Play");
+            player.setMediaItem(MediaItem.fromUri(selectedVideo));player.setPlaybackParameters(new PlaybackParameters(videoSpeed,1f));applyVideoEffects();player.prepare();player.play();
         }
     }
+
+    private void pickVoice(){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("audio/mpeg");i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,8);
+    }
+    private void playVoicePreview(){
+        if(selectedVoiceUri==null){Toast.makeText(this,"အရင် MP3 Voice ရွေးပါ",Toast.LENGTH_SHORT).show();return;}
+        if(voicePlayer==null)voicePlayer=new ExoPlayer.Builder(this).build();
+        voicePlayer.setVolume(voiceVolume/100f);voicePlayer.setPlaybackParameters(new PlaybackParameters(voiceSpeed,1f));
+        Uri current=voicePlayer.getCurrentMediaItem()==null?null:voicePlayer.getCurrentMediaItem().localConfiguration.uri;
+        if(!selectedVoiceUri.equals(current)){voicePlayer.setMediaItem(MediaItem.fromUri(selectedVoiceUri));voicePlayer.prepare();}
+        voicePlayer.play();Toast.makeText(this,"MP3 Preview: "+voiceVolume+"% | "+voiceSpeed+"x",Toast.LENGTH_SHORT).show();
+    }
+    private void pauseVoicePreview(){if(voicePlayer!=null)voicePlayer.pause();}
 
     private String queryDisplayName(Uri uri){
         String name="video.mp4";
@@ -342,9 +381,11 @@ public class MainActivity extends Activity {
         mixSettings=new TextView(this);mixSettings.setTextColor(0xffcbd5e1);panel.addView(mixSettings);
         addMixSlider(panel,"Original Video Volume",35,0,100,v->{originalVolume=v;refreshMixSettings();});
         addMixSlider(panel,"AI Recap Volume",100,0,100,v->{recapVolume=v;refreshMixSettings();});
-        addMixSlider(panel,"Video Speed",100,25,200,v->{videoSpeed=v/100f;refreshMixSettings();});
+        addMixSlider(panel,"Video Speed",100,25,200,v->{videoSpeed=v/100f;if(player!=null)player.setPlaybackParameters(new PlaybackParameters(videoSpeed,1f));refreshMixSettings();});
         addMixSlider(panel,"Original Audio Speed",100,50,200,v->{originalAudioSpeed=v/100f;refreshMixSettings();});
-        addMixSlider(panel,"AI Recap Audio Speed",100,50,200,v->{recapSpeed=v/100f;refreshMixSettings();});
+        addMixSlider(panel,"AI Recap Script Target Speed",100,50,200,v->{recapSpeed=v/100f;refreshMixSettings();});
+        addMixSlider(panel,"Selected MP3 Volume",100,0,100,v->{voiceVolume=v;if(voicePlayer!=null)voicePlayer.setVolume(v/100f);refreshMixSettings();});
+        addMixSlider(panel,"Selected MP3 Speed",100,50,200,v->{voiceSpeed=v/100f;if(voicePlayer!=null)voicePlayer.setPlaybackParameters(new PlaybackParameters(voiceSpeed,1f));refreshMixSettings();});
         settingsScroll.addView(panel);root.addView(settingsScroll,new LinearLayout.LayoutParams(-1,dp(220)));
         refreshMixSettings();
     }
@@ -360,8 +401,44 @@ public class MainActivity extends Activity {
         root.addView(bar,new LinearLayout.LayoutParams(-1,dp(30)));
     }
     private void refreshMixSettings() {
-        if(mixSettings!=null)mixSettings.setText("Original "+originalVolume+"% | Recap "+recapVolume+"%\\nVideo "+videoSpeed+"x | Original audio "+originalAudioSpeed+"x | Recap "+recapSpeed+"x");
+        if(mixSettings!=null)mixSettings.setText("Original "+originalVolume+"% | AI Recap "+recapVolume+"% | MP3 "+voiceVolume+"%\\nVideo "+videoSpeed+"x | MP3 "+voiceSpeed+"x | Script target "+recapSpeed+"x");
     }
+    private void applyVideoEffects(){
+        if(player==null)return;
+        try{player.setVideoEffects(buildVideoEffects());}catch(Exception e){Toast.makeText(this,"Effect preview မရပါ: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+    }
+    private java.util.List<Effect> buildVideoEffects(){
+        java.util.ArrayList<Effect> effects=new java.util.ArrayList<>();
+        if(blurSigma>0.05f)effects.add(new GaussianBlur(blurSigma));
+        if(Math.abs(brightness)>0.001f)effects.add(new Brightness(brightness));
+        if(Math.abs(contrast-1f)>0.001f)effects.add(new Contrast(contrast));
+        if(redScale!=1f||greenScale!=1f||blueScale!=1f)effects.add(new RgbAdjustment(redScale,greenScale,blueScale));
+        return effects;
+    }
+    private void showBlurDialog(){
+        LinearLayout box=new LinearLayout(this);box.setPadding(dp(18),dp(8),dp(18),dp(8));box.setOrientation(LinearLayout.VERTICAL);
+        TextView value=new TextView(this);value.setText("Blur strength: "+String.format(java.util.Locale.US,"%.1f",blurSigma));value.setTextColor(Color.WHITE);box.addView(value);
+        SeekBar bar=new SeekBar(this);bar.setMax(200);bar.setProgress(Math.round(blurSigma*10));box.addView(bar);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int p,boolean u){blurSigma=p/10f;value.setText("Blur strength: "+String.format(java.util.Locale.US,"%.1f",blurSigma));applyVideoEffects();}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
+        new AlertDialog.Builder(this).setTitle("Blur Effect • Live Preview").setView(box).setPositiveButton("Done",null).setNegativeButton("Off",(d,w)->{blurSigma=0;applyVideoEffects();}).show();
+    }
+    private void showColorDialog(){
+        LinearLayout box=new LinearLayout(this);box.setPadding(dp(18),dp(8),dp(18),dp(8));box.setOrientation(LinearLayout.VERTICAL);
+        addEffectSlider(box,"Brightness",-100,100,Math.round(brightness*100),v->{brightness=v/100f;applyVideoEffects();});
+        addEffectSlider(box,"Contrast",50,200,Math.round(contrast*100),v->{contrast=v/100f;applyVideoEffects();});
+        addEffectSlider(box,"Red tone",50,150,Math.round(redScale*100),v->{redScale=v/100f;applyVideoEffects();});
+        addEffectSlider(box,"Green tone",50,150,Math.round(greenScale*100),v->{greenScale=v/100f;applyVideoEffects();});
+        addEffectSlider(box,"Blue tone",50,150,Math.round(blueScale*100),v->{blueScale=v/100f;applyVideoEffects();});
+        ScrollView scroll=new ScrollView(this);scroll.addView(box);
+        new AlertDialog.Builder(this).setTitle("Color Effect • Live Preview").setView(scroll).setPositiveButton("Done",null).setNegativeButton("Reset",(d,w)->{brightness=0;contrast=1;redScale=greenScale=blueScale=1;applyVideoEffects();}).show();
+    }
+    private interface EffectChange{void changed(int value);}
+    private void addEffectSlider(LinearLayout box,String title,int min,int max,int initial,EffectChange change){
+        TextView label=new TextView(this);label.setText(title+": "+initial);label.setTextColor(Color.WHITE);box.addView(label);
+        SeekBar bar=new SeekBar(this);bar.setMax(max-min);bar.setProgress(Math.max(0,Math.min(max-min,initial-min)));box.addView(bar);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int p,boolean user){int v=p+min;label.setText(title+": "+v);change.changed(v);}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
+    }
+
     private AudioProcessor gainProcessor(float volume) {
         final float gain=Math.max(0f,Math.min(1f,volume));
         return new GainProcessor(new GainProcessor.GainProvider() {
@@ -388,30 +465,34 @@ public class MainActivity extends Activity {
     }
     private void exportMixedVideo() {
         if(selectedVideo==null){Toast.makeText(this,"အရင် Video ရွေးပါ",Toast.LENGTH_SHORT).show();return;}
-        if(recapFile==null||!recapFile.exists()){Toast.makeText(this,"အရင် AI Recap Voice ထုတ်ပါ",Toast.LENGTH_SHORT).show();return;}
+        if(selectedVoiceUri==null&&(recapFile==null||!recapFile.exists())){Toast.makeText(this,"MP3 Voice ရွေးပါ သို့မဟုတ် AI Recap ထုတ်ပါ",Toast.LENGTH_SHORT).show();return;}
         recapText.setText("MP4 Export စတင်နေပါတယ်…");
         executor.execute(()->{
             try {
                 File source=copyUriToCache(selectedVideo);
                 long sourceDuration=getVideoDurationMs(source);
                 long outputDuration=Math.max(1000L,Math.round(sourceDuration/videoSpeed));
-                long wavDataBytes=Math.max(0,recapFile.length()-44);
-                double recapDuration=wavDataBytes/48000.0;
-                float fitSpeed=recapDuration>0?(float)(recapDuration/(outputDuration/1000.0)):1f;
+                File voiceSource=selectedVoiceUri!=null?copyUriToCache(selectedVoiceUri):recapFile;
+                long voiceDurationMs=getVideoDurationMs(voiceSource);
+                if(voiceDurationMs<=0)throw new Exception("Selected voice duration could not be read");
+                double recapDuration=voiceDurationMs/1000.0;
+                float fitSpeed=recapDuration>0?(float)(recapDuration/((outputDuration/1000.0)*voiceSpeed)):1f;
                 fitSpeed=Math.max(0.25f,Math.min(4f,fitSpeed));
-                final float exportFitSpeed=fitSpeed;
+                final float exportFitSpeed=fitSpeed*voiceSpeed;
+                final int exportVoiceVolume=selectedVoiceUri!=null?voiceVolume:recapVolume;
                 long outputDurationUs=outputDuration*1000L;
                 EditedMediaItem video=new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(source)))
-                    .setDurationUs(sourceDuration*1000L).setRemoveAudio(true).setSpeed(fixedSpeed(videoSpeed)).build();
+                    .setDurationUs(sourceDuration*1000L).setRemoveAudio(true).setSpeed(fixedSpeed(videoSpeed))
+                    .setEffects(new Effects(Collections.emptyList(),buildVideoEffects())).build();
                 long originalClipUs=Math.min(sourceDuration*1000L,Math.round(outputDurationUs*originalAudioSpeed));
                 EditedMediaItem originalAudio=new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(source)))
                     .setDurationUs(Math.max(1L,originalClipUs)).setRemoveVideo(true)
                     .setEffects(new Effects(Arrays.asList(new ToInt16PcmAudioProcessor(),channelMixer(),sonicProcessor(originalAudioSpeed),gainProcessor(originalVolume/100f)),Collections.emptyList()))
                     .build();
-                long voiceClipUs=Math.min(Math.max(1L,(long)(recapDuration*1000000L)),Math.max(1L,Math.round(outputDurationUs*fitSpeed)));
-                EditedMediaItem recapAudio=new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(recapFile)))
+                long voiceClipUs=Math.min(Math.max(1L,voiceDurationMs*1000L),Math.max(1L,Math.round(outputDurationUs*exportFitSpeed)));
+                EditedMediaItem recapAudio=new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(voiceSource)))
                     .setDurationUs(voiceClipUs).setRemoveVideo(true)
-                    .setEffects(new Effects(Arrays.asList(new ToInt16PcmAudioProcessor(),channelMixer(),sonicProcessor(fitSpeed),gainProcessor(recapVolume/100f)),Collections.emptyList()))
+                    .setEffects(new Effects(Arrays.asList(new ToInt16PcmAudioProcessor(),channelMixer(),sonicProcessor(exportFitSpeed),gainProcessor(exportVoiceVolume/100f)),Collections.emptyList()))
                     .build();
                 EditedMediaItemSequence videoSequence=EditedMediaItemSequence.withVideoFrom(Collections.singletonList(video));
                 EditedMediaItemSequence originalSequence=EditedMediaItemSequence.withAudioFrom(Collections.singletonList(originalAudio));
@@ -446,11 +527,11 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void togglePlayback(){if(selectedVideo==null){pickVideo();return;}if(player.isPlaying())pausePlayback();else{player.play();playButton.setText("Ⅱ Playing");}}
+    private void togglePlayback(){if(selectedVideo==null){pickVideo();return;}if(player.isPlaying())pausePlayback();else{player.setPlaybackParameters(new PlaybackParameters(videoSpeed,1f));player.play();playButton.setText("Ⅱ Playing");}}
     private void pausePlayback(){if(player!=null){player.pause();playButton.setText("▶ Play");}}
     private void stopPlayback(){if(player!=null&&selectedVideo!=null){player.pause();player.seekTo(0);playButton.setText("▶ Play");}}
     private void restartPlayback(){if(player!=null&&selectedVideo!=null){player.seekTo(0);player.play();playButton.setText("Ⅱ Playing");}}
     private void seekBy(long ms){if(player!=null&&selectedVideo!=null)player.seekTo(Math.max(0,player.getCurrentPosition()+ms));}
-    @Override protected void onStop(){super.onStop();if(player!=null)player.pause();}
-    @Override protected void onDestroy(){if(preview!=null)preview.setPlayer(null);if(player!=null){player.release();player=null;}executor.shutdown();super.onDestroy();}
+    @Override protected void onStop(){super.onStop();if(player!=null)player.pause();if(voicePlayer!=null)voicePlayer.pause();}
+    @Override protected void onDestroy(){if(preview!=null)preview.setPlayer(null);if(player!=null){player.release();player=null;}if(voicePlayer!=null){voicePlayer.release();voicePlayer=null;}executor.shutdown();super.onDestroy();}
 }
