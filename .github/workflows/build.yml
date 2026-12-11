@@ -14,3 +14,5 @@ jobs:
         with:
           name: VM2-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+# Rebuild VM2 after live preview fix.
