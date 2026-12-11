@@ -92,7 +92,7 @@ public class MainActivity extends Activity {
         effectSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             public void onNothingSelected(android.widget.AdapterView<?> p) {}
             public void onItemSelected(android.widget.AdapterView<?> p, View v, int pos, long id) {
-                speedBar.setProgress(presetRate[pos]-70); pitchBar.setProgress(presetPitch[pos]+8);
+                if(speedBar!=null) speedBar.setProgress(presetRate[pos]-70); if(pitchBar!=null) pitchBar.setProgress(presetPitch[pos]+8);
             }
         });
 
