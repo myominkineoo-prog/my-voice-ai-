@@ -207,10 +207,10 @@ public class MainActivity extends Activity {
                 try{
                     String fmt=ultra?"audio-48khz-192kbitrate-mono-mp3":"audio-24khz-96kbitrate-mono-mp3";
                     String config="{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":{\"sentenceBoundaryEnabled\":false,\"wordBoundaryEnabled\":false},\"outputFormat\":\""+fmt+"\"}}}}";
-                    w.send(frame("Content-Type:application/json; charset=utf-8\\r\\nPath:speech.config",config));
+                    w.send(frame("Content-Type:application/json; charset=utf-8\r\nPath:speech.config",config));
                     String p=(pitch>=0?"+":"")+pitch+"Hz", rr=(rate-100>=0?"+":"")+(rate-100)+"%", vv=(volume>=0?"+":"")+volume+"%";
                     String ssml="<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='"+locale+"'><voice name='"+voice+"'><prosody pitch='"+p+"' rate='"+rr+"' volume='"+vv+"'>"+escapeXml(text)+"</prosody></voice></speak>";
-                    w.send(frame("X-RequestId:"+id+"\\r\\nContent-Type:application/ssml+xml\\r\\nPath:ssml",ssml));
+                    w.send(frame("X-RequestId:"+id+"\r\nContent-Type:application/ssml+xml\r\nPath:ssml",ssml));
                 }catch(Exception e){error[0]=e.getMessage();latch.countDown();w.cancel();}
             }
             public void onMessage(WebSocket w,String m){if(m.contains("Path:turn.end")){latch.countDown();w.close(1000,"done");}else if(m.contains("Path:turn.failed")){error[0]=m;latch.countDown();w.cancel();}}
@@ -221,7 +221,7 @@ public class MainActivity extends Activity {
         if(error[0]!=null)throw new IOException(error[0]);byte[] result=audio.toByteArray();
         if(result.length==0)throw new IOException("အသံဒေတာ မရရှိပါ။ Internet ကို စစ်ပါ။");return result;
     }
-    private static String frame(String h,String body){java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",java.util.Locale.US);f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));return "X-Timestamp:"+f.format(new java.util.Date())+"\\r\\n"+h+"\\r\\n\\r\\n"+body;}
+    private static String frame(String h,String body){java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",java.util.Locale.US);f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));return "X-Timestamp:"+f.format(new java.util.Date())+"\r\n"+h+"\r\n\r\n"+body;}
     private static String escapeXml(String s){return s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&apos;");}
     private static int rol16(int x){return(x<<16)|(x>>>16);}
     private static int swapTerm(int w,int k,int a,int b,int c){int sum=w*k+rol16(w)*a;int product=rol16(sum)*b;return rol16(product)*c+product;}
