@@ -26,6 +26,8 @@ import androidx.media3.effect.GaussianBlurWithFrameOverlaid;
 import androidx.media3.effect.Brightness;
 import androidx.media3.effect.Contrast;
 import androidx.media3.effect.RgbAdjustment;
+import androidx.media3.effect.Crop;
+import androidx.media3.effect.Presentation;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.PlayerView;
 import androidx.media3.common.C;
@@ -65,6 +67,9 @@ public class MainActivity extends Activity {
     private float voiceSpeed=1f;
     private float blurSigma=0f, blurCoverageX=0.4f, blurCoverageY=0.4f, brightness=0f, contrast=1f;
     private float redScale=1f, greenScale=1f, blueScale=1f;
+    private float cropAmount=0f;
+    private float outputAspect=9f/16f;
+    private Spinner formatSpinner;
 
     private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
@@ -87,6 +92,13 @@ public class MainActivity extends Activity {
         header.setText("VM2  •  AI RECAP STUDIO"); header.setTextColor(Color.WHITE); header.setTextSize(19);
         root.addView(header,new LinearLayout.LayoutParams(-1,dp(48)));
 
+        TextView formatLabel=new TextView(this); formatLabel.setText("Video Format (ရွေးပြီးမှ Video ရွေးပါ)"); formatLabel.setTextColor(Color.WHITE); root.addView(formatLabel);
+        formatSpinner=new Spinner(this);
+        ArrayAdapter<String> formatAdapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"9:16 • TikTok / Reels","16:9 • YouTube"});
+        formatSpinner.setAdapter(formatAdapter);
+        formatSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){outputAspect=pos==0?9f/16f:16f/9f;applyVideoEffects();}public void onNothingSelected(android.widget.AdapterView<?> p){}});
+        root.addView(formatSpinner,new LinearLayout.LayoutParams(-1,dp(44)));
+
         LinearLayout content = new LinearLayout(this); content.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout previewColumn = new LinearLayout(this); previewColumn.setOrientation(LinearLayout.VERTICAL);
         previewColumn.setBackgroundColor(Color.BLACK);
@@ -101,9 +113,7 @@ public class MainActivity extends Activity {
         LinearLayout controls = new LinearLayout(this); controls.setOrientation(LinearLayout.VERTICAL);
         controls.addView(makeButton("＋ Select Video",this::pickVideo),new LinearLayout.LayoutParams(-1,dp(46)));
         controls.addView(makeButton("♫ Select MP3 Voice",this::pickVoice),new LinearLayout.LayoutParams(-1,dp(46)));
-        controls.addView(makeButton("▶ Play MP3",this::playVoicePreview),new LinearLayout.LayoutParams(-1,dp(46)));
-        controls.addView(makeButton("Ⅱ Pause MP3",this::pauseVoicePreview),new LinearLayout.LayoutParams(-1,dp(46)));
-        controls.addView(makeButton("■ Stop MP3",()->{if(voicePlayer!=null){voicePlayer.stop();voicePlayer.clearMediaItems();}}),new LinearLayout.LayoutParams(-1,dp(46)));
+        controls.addView(makeButton("✂ Crop / Frame Effect",this::showCropDialog),new LinearLayout.LayoutParams(-1,dp(46)));
         controls.addView(makeButton("Blur Effect",this::showBlurDialog),new LinearLayout.LayoutParams(-1,dp(46)));
         controls.addView(makeButton("Color Effect",this::showColorDialog),new LinearLayout.LayoutParams(-1,dp(46)));
         playButton = makeButton("▶ Play",this::togglePlayback);
@@ -175,7 +185,7 @@ public class MainActivity extends Activity {
             selectedVoiceUri=data.getData();try{getContentResolver().takePersistableUriPermission(selectedVoiceUri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
             selectedVoiceName=queryDisplayName(selectedVoiceUri);
             if(voicePlayer!=null){voicePlayer.stop();voicePlayer.clearMediaItems();}
-            recapText.setText("Selected MP3 Voice: "+selectedVoiceName+"\\nVolume: "+voiceVolume+"% | Speed: "+voiceSpeed+"x");Toast.makeText(this,"MP3 ရွေးပြီးပါပြီ: "+selectedVoiceName,Toast.LENGTH_LONG).show();playVoicePreview();return;
+            recapText.setText("Selected MP3 Voice: "+selectedVoiceName+"\\nVolume: "+voiceVolume+"% | Speed: "+voiceSpeed+"x\\n▶ Play ကိုနှိပ်ပြီး Video + Voice ကိုတစ်ပြိုင်နက်နားထောင်ပါ");Toast.makeText(this,"MP3 ရွေးပြီးပါပြီ: "+selectedVoiceName,Toast.LENGTH_LONG).show();return;
         }
         if(requestCode==7){
             selectedVideo=data.getData();try{getContentResolver().takePersistableUriPermission(selectedVideo,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
@@ -199,7 +209,6 @@ public class MainActivity extends Activity {
         if(!selectedVoiceUri.equals(current)){voicePlayer.setMediaItem(MediaItem.fromUri(selectedVoiceUri));voicePlayer.prepare();}
         voicePlayer.play();Toast.makeText(this,"MP3 Preview: "+voiceVolume+"% | "+voiceSpeed+"x",Toast.LENGTH_SHORT).show();
     }
-    private void pauseVoicePreview(){if(voicePlayer!=null)voicePlayer.pause();}
 
     private String queryDisplayName(Uri uri){
         String name="video.mp4";
@@ -415,12 +424,22 @@ public class MainActivity extends Activity {
     }
     private java.util.List<Effect> buildVideoEffects(){
         java.util.ArrayList<Effect> effects=new java.util.ArrayList<>();
+        effects.add(Presentation.createForAspectRatio(outputAspect,Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP));
+        if(cropAmount>0.001f)effects.add(new Crop(-1f+cropAmount,1f-cropAmount,-1f+cropAmount,1f-cropAmount));
         if(blurSigma>0.05f)effects.add(new GaussianBlurWithFrameOverlaid(blurSigma,1f-blurCoverageX*0.9f,1f-blurCoverageY*0.9f));
         if(Math.abs(brightness)>0.001f)effects.add(new Brightness(brightness));
         if(Math.abs(contrast-1f)>0.001f)effects.add(new Contrast(contrast-1f));
         if(redScale!=1f||greenScale!=1f||blueScale!=1f)effects.add(new RgbAdjustment.Builder().setRedScale(redScale).setGreenScale(greenScale).setBlueScale(blueScale).build());
         return effects;
     }
+    private void showCropDialog(){
+        LinearLayout box=new LinearLayout(this);box.setPadding(dp(18),dp(8),dp(18),dp(8));box.setOrientation(LinearLayout.VERTICAL);
+        TextView note=new TextView(this);note.setText("Preview ကိုကြည့်ရင်း Crop အလျော့အတင်း ချိန်ပါ။ Play လုပ်ထားလျှင် ပြောင်းလဲမှုကို တိုက်ရိုက်မြင်နိုင်ပါမယ်။");note.setTextColor(0xffcbd5e1);box.addView(note);
+        addEffectSlider(box,"Crop amount",0,70,Math.round(cropAmount*100),v->{cropAmount=v/100f;applyVideoEffects();});
+        ScrollView scroll=new ScrollView(this);scroll.addView(box);
+        new AlertDialog.Builder(this).setTitle("Crop / Aspect Ratio • Live Preview").setView(scroll).setPositiveButton("Done",null).setNegativeButton("Reset",(d,w)->{cropAmount=0;applyVideoEffects();}).show();
+    }
+
     private void showBlurDialog(){
         LinearLayout box=new LinearLayout(this);box.setPadding(dp(18),dp(8),dp(18),dp(8));box.setOrientation(LinearLayout.VERTICAL);
         addEffectSlider(box,"Blur strength",0,200,Math.round(blurSigma*10),v->{blurSigma=v/10f;applyVideoEffects();});
@@ -541,10 +560,10 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void togglePlayback(){if(selectedVideo==null){pickVideo();return;}if(voicePlayer!=null)voicePlayer.pause();if(player.isPlaying())pausePlayback();else{player.setVolume(originalVolume/100f);player.setPlaybackParameters(new PlaybackParameters(videoSpeed,1f));applyVideoEffects();player.play();playButton.setText("Ⅱ Playing");}}
-    private void pausePlayback(){if(player!=null){player.pause();playButton.setText("▶ Play");}}
-    private void stopPlayback(){if(player!=null&&selectedVideo!=null){player.pause();player.seekTo(0);playButton.setText("▶ Play");}}
-    private void restartPlayback(){if(player!=null&&selectedVideo!=null){player.seekTo(0);player.play();playButton.setText("Ⅱ Playing");}}
+    private void togglePlayback(){if(selectedVideo==null){Toast.makeText(this,"အရင် Video ရွေးပါ",Toast.LENGTH_SHORT).show();return;}if(player.isPlaying()||(voicePlayer!=null&&voicePlayer.isPlaying())){pausePlayback();return;}player.setVolume(originalVolume/100f);player.setPlaybackParameters(new PlaybackParameters(videoSpeed,1f));applyVideoEffects();if(player.getPlaybackState()==Player.STATE_IDLE)player.prepare();player.play();Uri audioUri=selectedVoiceUri!=null?selectedVoiceUri:(recapFile!=null&&recapFile.exists()?Uri.fromFile(recapFile):null);if(audioUri!=null){if(voicePlayer==null){voicePlayer=new ExoPlayer.Builder(this).build();voicePlayer.setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT,true);}Uri current=voicePlayer.getCurrentMediaItem()==null?null:voicePlayer.getCurrentMediaItem().localConfiguration.uri;if(!audioUri.equals(current)){voicePlayer.setMediaItem(MediaItem.fromUri(audioUri));voicePlayer.prepare();}voicePlayer.setVolume(voiceVolume/100f);voicePlayer.setPlaybackParameters(new PlaybackParameters(voiceSpeed,1f));voicePlayer.seekTo(player.getCurrentPosition());voicePlayer.play();}playButton.setText("Ⅱ Playing All");}
+    private void pausePlayback(){if(player!=null)player.pause();if(voicePlayer!=null)voicePlayer.pause();if(playButton!=null)playButton.setText("▶ Play All");}
+    private void stopPlayback(){if(player!=null&&selectedVideo!=null){player.pause();player.seekTo(0);}if(voicePlayer!=null){voicePlayer.pause();voicePlayer.seekTo(0);}playButton.setText("▶ Play All");}
+    private void restartPlayback(){if(player!=null&&selectedVideo!=null){player.seekTo(0);if(voicePlayer!=null)voicePlayer.seekTo(0);togglePlayback();}}
     private void seekBy(long ms){if(player!=null&&selectedVideo!=null)player.seekTo(Math.max(0,player.getCurrentPosition()+ms));}
     @Override protected void onStop(){super.onStop();if(player!=null)player.pause();if(voicePlayer!=null)voicePlayer.pause();}
     @Override protected void onDestroy(){if(preview!=null)preview.setPlayer(null);if(player!=null){player.release();player=null;}if(voicePlayer!=null){voicePlayer.release();voicePlayer=null;}executor.shutdown();super.onDestroy();}
