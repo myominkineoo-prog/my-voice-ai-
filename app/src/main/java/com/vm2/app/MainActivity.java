@@ -103,137 +103,189 @@ public class MainActivity extends Activity {
     }
 
     private void buildEditorScreen() {
-        editorRoot=new LinearLayout(this);editorRoot.setOrientation(LinearLayout.VERTICAL);
-        editorRoot.setPadding(dp(8),dp(6),dp(8),dp(6));editorRoot.setBackgroundColor(0xff0b0d12);
+        // CapCut / KineMaster inspired editing workspace: preview first,
+        // timeline directly below, tool dock at the bottom.
+        editorRoot=new LinearLayout(this);
+        editorRoot.setOrientation(LinearLayout.VERTICAL);
+        editorRoot.setPadding(dp(5),dp(4),dp(5),dp(4));
+        editorRoot.setBackgroundColor(0xff101114);
 
-        LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView brand=editorText("VM2  /  EDIT",18,Color.WHITE);
-        top.addView(brand,new LinearLayout.LayoutParams(0,dp(42),1));
-        top.addView(makeButton("Export",this::exportMixedVideo),new LinearLayout.LayoutParams(dp(94),dp(40)));
-        editorRoot.addView(top);
+        LinearLayout top=new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(5),0,dp(5),0);
+        TextView back=editorText("‹",30,Color.WHITE);
+        top.addView(back,new LinearLayout.LayoutParams(dp(42),dp(44)));
+        back.setOnClickListener(v->new AlertDialog.Builder(this).setMessage("VM2 Editor").setPositiveButton("OK",null).show());
+        TextView brand=editorText("VM2",19,Color.WHITE);
+        brand.setTypeface(null,android.graphics.Typeface.BOLD);
+        top.addView(brand,new LinearLayout.LayoutParams(0,dp(44),1));
+        top.addView(makeButton("Undo",()->Toast.makeText(this,"Undo history မရှိသေးပါ",Toast.LENGTH_SHORT).show()),new LinearLayout.LayoutParams(dp(64),dp(40)));
+        top.addView(makeButton("Export",this::exportMixedVideo),new LinearLayout.LayoutParams(dp(82),dp(40)));
+        editorRoot.addView(top,new LinearLayout.LayoutParams(-1,dp(46)));
 
-        LinearLayout formatRow=new LinearLayout(this);formatRow.setGravity(Gravity.CENTER);
-        String[] formats={"9:16","16:9","1:1","4:5"};
-        float[] ratios={9f/16f,16f/9f,1f,4f/5f};
-        for(int n=0;n<formats.length;n++){
-            final float ratio=ratios[n];
-            Button b=makeButton(formats[n],()->{outputAspect=ratio;applyVideoEffects();});
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(34),1);lp.setMargins(dp(2),0,dp(2),0);
-            formatRow.addView(b,lp);
-        }
-        editorRoot.addView(formatRow);
-
-        LinearLayout stage=new LinearLayout(this);stage.setOrientation(LinearLayout.HORIZONTAL);
-        stage.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams stageLp=new LinearLayout.LayoutParams(-1,0,5.2f);
-        stage.setBackgroundColor(0xff050608);
-        preview=new PlayerView(this);preview.setUseController(false);preview.setShutterBackgroundColor(0xff050608);
-        preview.setBackgroundColor(0xff050608);installCropGestures();
-        stage.addView(preview,new LinearLayout.LayoutParams(0,-1,1f));
-        LinearLayout adjust=new LinearLayout(this);adjust.setOrientation(LinearLayout.VERTICAL);
-        adjust.setGravity(Gravity.CENTER);adjust.setPadding(dp(4),dp(4),dp(4),dp(4));
-        adjust.setBackgroundColor(0xff171b24);
-        adjust.addView(editorText("STRENGTH",9,0xffcbd5e1));
-        SeekBar strength=new SeekBar(this);strength.setMax(200);strength.setProgress(0);
-        strength.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+        LinearLayout previewStage=new LinearLayout(this);
+        previewStage.setGravity(Gravity.CENTER);
+        previewStage.setBackgroundColor(0xff050505);
+        preview=new PlayerView(this);
+        preview.setUseController(false);
+        preview.setShutterBackgroundColor(Color.BLACK);
+        preview.setBackgroundColor(Color.BLACK);
+        installCropGestures();
+        previewStage.addView(preview,new LinearLayout.LayoutParams(0,-1,1f));
+        LinearLayout side=new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        side.setGravity(Gravity.CENTER);
+        side.setPadding(dp(3),dp(5),dp(3),dp(5));
+        side.setBackgroundColor(0xff191a1e);
+        side.addView(editorText("BLUR",10,0xffeeeeee));
+        SeekBar blur=new SeekBar(this);
+        blur.setMax(100);blur.setProgress(Math.round(blurSigma*10));
+        blur.setRotation(-90f);
+        blur.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar b,int p,boolean user){blurSigma=p/10f;applyVideoEffects();}
             public void onStartTrackingTouch(SeekBar b){} public void onStopTrackingTouch(SeekBar b){}
         });
-        adjust.addView(strength,new LinearLayout.LayoutParams(dp(104),dp(38)));
-        adjust.addView(editorText("Blur",10,0xffcbd5e1));
-        stage.addView(adjust,new LinearLayout.LayoutParams(dp(112),-1));
-        editorRoot.addView(stage,stageLp);
+        side.addView(blur,new LinearLayout.LayoutParams(dp(112),dp(42)));
+        side.addView(editorText("DRAG / PINCH",8,0xffbdbdbd));
+        previewStage.addView(side,new LinearLayout.LayoutParams(dp(46),-1));
+        editorRoot.addView(previewStage,new LinearLayout.LayoutParams(-1,0,5.0f));
 
-        info=editorText("Choose a video to start editing",12,0xffcbd5e1);
-        info.setGravity(Gravity.CENTER);editorRoot.addView(info,new LinearLayout.LayoutParams(-1,dp(28)));
+        info=editorText("Select a video to start",11,0xffeeeeee);
+        info.setGravity(Gravity.CENTER);
+        info.setBackgroundColor(0xff1b1c20);
+        editorRoot.addView(info,new LinearLayout.LayoutParams(-1,dp(23)));
 
-        LinearLayout playback=new LinearLayout(this);playback.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout playback=new LinearLayout(this);
+        playback.setGravity(Gravity.CENTER_VERTICAL);
+        playback.setPadding(dp(4),0,dp(4),0);
         playButton=makeButton("▶",this::togglePlayback);
-        playback.addView(playButton,new LinearLayout.LayoutParams(dp(52),dp(42)));
-        playback.addView(makeButton("Ⅱ",this::pausePlayback),new LinearLayout.LayoutParams(dp(48),dp(42)));
-        playback.addView(makeButton("↺",this::restartPlayback),new LinearLayout.LayoutParams(dp(48),dp(42)));
+        playback.addView(playButton,new LinearLayout.LayoutParams(dp(48),dp(38)));
+        playback.addView(makeButton("Ⅱ",this::pausePlayback),new LinearLayout.LayoutParams(dp(42),dp(38)));
+        playback.addView(makeButton("↺",this::restartPlayback),new LinearLayout.LayoutParams(dp(42),dp(38)));
         timelineTime=editorText("00:00 / 00:00",11,Color.WHITE);
-        playback.addView(timelineTime,new LinearLayout.LayoutParams(0,dp(42),1));
-        editorRoot.addView(playback);
+        timelineTime.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        playback.addView(timelineTime,new LinearLayout.LayoutParams(0,dp(38),1));
+        editorRoot.addView(playback,new LinearLayout.LayoutParams(-1,dp(40)));
 
         timelineSeek=new SeekBar(this);timelineSeek.setMax(1000);
         timelineSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar b,int p,boolean user){
-                if(user&&player!=null&&player.getDuration()>0)player.seekTo((player.getDuration()*p)/1000);
+                if(user&&player!=null&&player.getDuration()>0)player.seekTo(player.getDuration()*p/1000);
             }
-            public void onStartTrackingTouch(SeekBar b){}
-            public void onStopTrackingTouch(SeekBar b){}
+            public void onStartTrackingTouch(SeekBar b){} public void onStopTrackingTouch(SeekBar b){}
         });
-        editorRoot.addView(timelineSeek,new LinearLayout.LayoutParams(-1,dp(28)));
+        editorRoot.addView(timelineSeek,new LinearLayout.LayoutParams(-1,dp(24)));
 
-        TextView trackHead=editorText("TIMELINE   •   VIDEO 1",10,0xff9ca3af);
-        editorRoot.addView(trackHead,new LinearLayout.LayoutParams(-1,dp(22)));
-        HorizontalScrollView tracks=new HorizontalScrollView(this);tracks.setHorizontalScrollBarEnabled(false);
-        LinearLayout trackStrip=new LinearLayout(this);trackStrip.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout videoTrack=new LinearLayout(this);videoTrack.setPadding(dp(3),dp(3),dp(3),dp(3));
-        videoTrack.setBackgroundColor(0xff1e293b);
-        TextView clip=editorText("＋  Select Video Clip",12,Color.WHITE);clip.setGravity(Gravity.CENTER);
-        clip.setBackgroundColor(0xff334155);videoTrack.addView(clip,new LinearLayout.LayoutParams(dp(260),dp(48)));
-        videoTrack.setOnClickListener(v->pickVideo());
-        trackStrip.addView(videoTrack);tracks.addView(trackStrip);
-        editorRoot.addView(tracks,new LinearLayout.LayoutParams(-1,dp(60)));
+        LinearLayout timelineHeader=new LinearLayout(this);
+        timelineHeader.setGravity(Gravity.CENTER_VERTICAL);
+        TextView timelineLabel=editorText("TIMELINE",10,0xffd0d0d0);
+        timelineHeader.addView(timelineLabel,new LinearLayout.LayoutParams(0,dp(24),1));
+        timelineHeader.addView(makeButton("＋ Media",this::pickVideo),new LinearLayout.LayoutParams(dp(90),dp(30)));
+        editorRoot.addView(timelineHeader);
 
-        toolTitle=editorText("TOOLS  /  "+activeTool,11,0xfffbbf24);
-        editorRoot.addView(toolTitle,new LinearLayout.LayoutParams(-1,dp(24)));
-        HorizontalScrollView toolsScroll=new HorizontalScrollView(this);toolsScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout tools=new LinearLayout(this);tools.setGravity(Gravity.CENTER_VERTICAL);
-        String[] names={"Media","Crop","Split","Trim","Blur","Color","Speed","Audio","Text","Overlay","AI Voice"};
+        HorizontalScrollView timelineScroll=new HorizontalScrollView(this);
+        timelineScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout lanes=new LinearLayout(this);
+        lanes.setOrientation(LinearLayout.VERTICAL);
+        lanes.setPadding(dp(2),dp(2),dp(2),dp(2));
+        String[] laneNames={"VIDEO","AUDIO","TEXT"};
+        for(int n=0;n<laneNames.length;n++){
+            LinearLayout lane=new LinearLayout(this);
+            lane.setGravity(Gravity.CENTER_VERTICAL);
+            TextView label=editorText(laneNames[n],9,0xffc8c8c8);
+            label.setGravity(Gravity.CENTER);
+            label.setBackgroundColor(0xff292a30);
+            lane.addView(label,new LinearLayout.LayoutParams(dp(52),dp(30)));
+            TextView clip=editorText(n==0?(selectedVideo==null?"＋ Add video clip":selectedName):"＋ Add "+laneNames[n].toLowerCase()+" layer",10,Color.WHITE);
+            clip.setGravity(Gravity.CENTER);
+            clip.setBackgroundColor(n==0?0xff315c87:(n==1?0xff426b4c:0xff6a527d));
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(dp(225),dp(30));
+            cp.setMargins(dp(3),0,0,0);
+            lane.addView(clip,cp);
+            if(n==0)clip.setOnClickListener(v->pickVideo());
+            if(n==1)clip.setOnClickListener(v->pickVoice());
+            lanes.addView(lane,new LinearLayout.LayoutParams(-2,dp(33)));
+        }
+        timelineScroll.addView(lanes);
+        editorRoot.addView(timelineScroll,new LinearLayout.LayoutParams(-1,dp(105)));
+
+        toolTitle=editorText("EDIT TOOLS",10,0xffe6e6e6);
+        editorRoot.addView(toolTitle,new LinearLayout.LayoutParams(-1,dp(20)));
+        HorizontalScrollView dockScroll=new HorizontalScrollView(this);
+        dockScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout dock=new LinearLayout(this);
+        dock.setGravity(Gravity.CENTER_VERTICAL);
+        String[] names={"Media","Crop","Split","Trim","Filter","Adjust","Speed","Audio","Text","Overlay","AI"};
         Runnable[] actions={
             this::pickVideo,
-            ()->{activeTool="Crop";toolTitle.setText("CROP  •  Drag preview / pinch to zoom");},
-            ()->{if(player!=null&&player.getCurrentPosition()>=0){splitPoints.add(player.getCurrentPosition());activeTool="Split";toolTitle.setText("Split point added: "+formatMs(player.getCurrentPosition())+"  •  "+splitPoints.size()+" point(s)");}},
-            ()->{activeTool="Trim";toolTitle.setText("TRIM  •  Use timeline to position playhead");},
-            ()->{activeTool="Blur";toolTitle.setText("BLUR  •  Adjust STRENGTH slider beside preview");},
+            ()->{activeTool="Crop";toolTitle.setText("Crop • Drag to move / pinch to zoom");},
+            ()->{if(player!=null&&player.getCurrentPosition()>=0){splitPoints.add(player.getCurrentPosition());toolTitle.setText("Split marker at "+formatMs(player.getCurrentPosition()));}},
+            ()->{activeTool="Trim";toolTitle.setText("Trim • Move playhead with timeline");},
+            ()->{activeTool="Blur";toolTitle.setText("Blur selected • Adjust side slider");},
             this::showColorDialog,
             ()->{activeTool="Speed";showSpeedDialog();},
-            this::pickVoice,
-            ()->{activeTool="Text";toolTitle.setText("TEXT  •  Text track editor is next stage");},
-            ()->{activeTool="Overlay";toolTitle.setText("OVERLAY  •  Overlay track editor is next stage");},
-            this::generateRecap
+            this::showMixSettingsDialog,
+            ()->{activeTool="Text";toolTitle.setText("Text layer tool");},
+            ()->{activeTool="Overlay";toolTitle.setText("Overlay layer tool");},
+            this::showAiStudio
         };
         for(int n=0;n<names.length;n++){
-            final int index=n;Button b=makeButton(names[n],()->{actions[index].run();});
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(82),dp(48));lp.setMargins(dp(3),0,dp(3),0);tools.addView(b,lp);
+            final int index=n;
+            Button b=makeButton(names[n],()->actions[index].run());
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(70),dp(48));
+            lp.setMargins(dp(2),0,dp(2),0);dock.addView(b,lp);
         }
-        toolsScroll.addView(tools);editorRoot.addView(toolsScroll,new LinearLayout.LayoutParams(-1,dp(54)));
+        dockScroll.addView(dock);
+        editorRoot.addView(dockScroll,new LinearLayout.LayoutParams(-1,dp(52)));
 
-        // AI tools are an addition to the existing editor, not a replacement.
-        LinearLayout aiPanel=new LinearLayout(this);aiPanel.setOrientation(LinearLayout.VERTICAL);
-        aiPanel.setPadding(dp(8),dp(5),dp(8),dp(5));aiPanel.setBackgroundColor(0xff151b26);
-        TextView aiHeading=editorText("AI STUDIO  •  AUTO RECAP / VOICE / CAPTION",11,0xfffbbf24);
-        aiPanel.addView(aiHeading,new LinearLayout.LayoutParams(-1,dp(24)));
-        LinearLayout aiActions=new LinearLayout(this);aiActions.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout aiQuick=new LinearLayout(this);
+        aiQuick.setGravity(Gravity.CENTER_VERTICAL);
+        aiQuick.addView(makeButton("Auto Recap",this::generateRecap),new LinearLayout.LayoutParams(0,dp(42),1));
+        aiQuick.addView(makeButton("Auto Caption",this::generateCaptions),new LinearLayout.LayoutParams(0,dp(42),1));
+        aiQuick.addView(makeButton("Voice MP3",this::playVoicePreview),new LinearLayout.LayoutParams(0,dp(42),1));
+        editorRoot.addView(aiQuick,new LinearLayout.LayoutParams(-1,dp(44)));
+
         languageSpinner=new Spinner(this);
-        ArrayAdapter<String> languageAdapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"မြန်မာ","English"});
-        languageAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        languageSpinner.setAdapter(languageAdapter);
-        aiActions.addView(languageSpinner,new LinearLayout.LayoutParams(0,dp(42),1));
-        recapButton=makeButton("Auto Recap + Voice",this::generateRecap);
-        aiActions.addView(recapButton,new LinearLayout.LayoutParams(0,dp(42),2));
-        aiActions.addView(makeButton("Auto Caption",this::generateCaptions),new LinearLayout.LayoutParams(0,dp(42),1));
-        aiPanel.addView(aiActions);
-        LinearLayout aiTools=new LinearLayout(this);aiTools.setGravity(Gravity.CENTER_VERTICAL);
-        aiTools.addView(makeButton("API Key",this::showApiKeyDialog),new LinearLayout.LayoutParams(dp(100),dp(36)));
-        aiTools.addView(makeButton("▶ Voice Preview",this::playVoicePreview),new LinearLayout.LayoutParams(dp(140),dp(36)));
-        aiTools.addView(makeButton("Mix Settings",()->showMixSettingsDialog()),new LinearLayout.LayoutParams(dp(120),dp(36)));
-        aiPanel.addView(aiTools);
-        recapText=editorText("AI output and export status will appear here.",10,0xffcbd5e1);
-        recapText.setGravity(Gravity.TOP|Gravity.START);recapText.setPadding(dp(5),dp(5),dp(5),dp(5));
-        ScrollView aiScroll=new ScrollView(this);aiScroll.addView(recapText);
-        aiPanel.addView(aiScroll,new LinearLayout.LayoutParams(-1,dp(58)));
-        editorRoot.addView(aiPanel,new LinearLayout.LayoutParams(-1,dp(174)));
-
-        LinearLayout footer=new LinearLayout(this);footer.setGravity(Gravity.CENTER_VERTICAL);
-        footer.addView(makeButton("＋ Add Video",this::pickVideo),new LinearLayout.LayoutParams(0,dp(42),1));
-        footer.addView(makeButton("＋ Add Audio",this::pickVoice),new LinearLayout.LayoutParams(0,dp(42),1));
-        footer.addView(makeButton("Export MP4",this::exportMixedVideo),new LinearLayout.LayoutParams(0,dp(42),1));
-        editorRoot.addView(footer);
+        ArrayAdapter<String> langs=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"မြန်မာ","English"});
+        langs.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        languageSpinner.setAdapter(langs);
+        recapButton=makeButton("Auto Recap",this::generateRecap);
+        recapText=editorText("Ready",9,0xffdddddd);
+        recapText.setGravity(Gravity.TOP|Gravity.START);
+        formatSpinner=new Spinner(this);
+        ArrayAdapter<String> formats=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"9:16","16:9","1:1","4:5"});
+        formatSpinner.setAdapter(formats);
+        formatSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){
+                float[] ratios={9f/16f,16f/9f,1f,4f/5f};outputAspect=ratios[pos];applyVideoEffects();
+            }
+            public void onNothingSelected(android.widget.AdapterView<?> p){}
+        });
         setContentView(editorRoot);
+    }
+
+    private void showAiStudio(){
+        LinearLayout panel=new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(12),dp(8),dp(12),dp(8));
+        TextView language=editorText("Output language",12,Color.WHITE);panel.addView(language);
+        Spinner picker=new Spinner(this);
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"မြန်မာ","English"});
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        picker.setAdapter(adapter);picker.setSelection(languageSpinner.getSelectedItemPosition());
+        picker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){languageSpinner.setSelection(pos);}
+            public void onNothingSelected(android.widget.AdapterView<?> p){}
+        });
+        panel.addView(picker,new LinearLayout.LayoutParams(-1,dp(44)));
+        panel.addView(makeButton("API Key",this::showApiKeyDialog),new LinearLayout.LayoutParams(-1,dp(42)));
+        panel.addView(makeButton("Auto Recap + MP3",this::generateRecap),new LinearLayout.LayoutParams(-1,dp(46)));
+        panel.addView(makeButton("Auto Caption (SRT)",this::generateCaptions),new LinearLayout.LayoutParams(-1,dp(46)));
+        panel.addView(makeButton("Play Generated Voice",this::playVoicePreview),new LinearLayout.LayoutParams(-1,dp(42)));
+        panel.addView(makeButton("Mix / Audio Settings",this::showMixSettingsDialog),new LinearLayout.LayoutParams(-1,dp(42)));
+        ScrollView output=new ScrollView(this);output.addView(recapText);
+        panel.addView(output,new LinearLayout.LayoutParams(-1,dp(130)));
+        new AlertDialog.Builder(this).setTitle("VM2 AI Studio").setView(panel).setPositiveButton("Close",null).show();
     }
 
     private String formatMs(long ms){
