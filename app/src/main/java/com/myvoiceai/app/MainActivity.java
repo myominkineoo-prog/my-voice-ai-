@@ -139,7 +139,15 @@ public class MainActivity extends Activity {
         status = new TextView(this); status.setText("Internet ချိတ်ဆက်ပြီး စာသားထည့်ပါ။");
         status.setTextColor(0xFF465778); status.setTextSize(13); status.setPadding(4,14,4,0); card.addView(status);
         generate.setOnClickListener(v -> generateAudio());
-        page.addView(card); scroll.addView(page); setContentView(scroll);
+        page.addView(card);
+        Button editor = new Button(this);
+        editor.setText("🎬   Video Recap Studio");
+        editor.setAllCaps(false); editor.setTextSize(17); editor.setTextColor(Color.WHITE);
+        editor.setTypeface(null,Typeface.BOLD); editor.setBackground(shape(0xFF8A45E8,18,0));
+        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1,60);
+        ep.topMargin=16; page.addView(editor,ep);
+        editor.setOnClickListener(v -> startActivity(new Intent(this, EditorActivity.class)));
+        scroll.addView(page); setContentView(scroll);
     }
 
     private Spinner spinner(String[] items) {
