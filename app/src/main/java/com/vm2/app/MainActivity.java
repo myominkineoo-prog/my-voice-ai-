@@ -520,7 +520,7 @@ public class MainActivity extends Activity {
                             try(InputStream in=new FileInputStream(output);OutputStream out=getContentResolver().openOutputStream(destination)) {
                                 byte[] buffer=new byte[65536];int count;while((count=in.read(buffer))!=-1)out.write(buffer,0,count);
                             }
-                            runOnUiThread(()->recapText.setText("MP4 EXPORT COMPLETED\\nMovies/VM2/"+output.getName()+"\\nVideo speed: "+videoSpeed+"x\\nOriginal volume: "+originalVolume+"%\\nRecap volume: "+recapVolume+"%\\nRecap fit speed: "+String.format(java.util.Locale.US,"%.2f",exportFitSpeed)+"x"));
+                            runOnUiThread(()->recapText.setText("MP4 EXPORT COMPLETED\\nMovies/VM2/"+output.getName()+"\\nVideo speed: "+videoSpeed+"x\\nOriginal volume: "+originalVolume+"%\\nRecap volume: "+recapVolume+"%\\nRecap fit speed: "+String.format(java.util.Locale.US,"%.2f",finalExportSpeed)+"x"));
                         } catch(Exception e) {runOnUiThread(()->recapText.setText("MP4 သိမ်းဆည်းမှု မအောင်မြင်ပါ: "+e.getMessage()));}
                     }
                     @Override public void onError(Composition c,ExportResult result,ExportException error) {
