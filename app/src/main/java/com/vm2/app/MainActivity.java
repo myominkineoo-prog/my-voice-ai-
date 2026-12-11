@@ -22,10 +22,20 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.PlayerView;
+import androidx.media3.common.C;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.common.audio.AudioProcessor;
+import androidx.media3.common.audio.GainProcessor;
+import androidx.media3.common.audio.SonicAudioProcessor;
+import androidx.media3.common.audio.SpeedProvider;
+import androidx.media3.transformer.*;
+import java.util.Arrays;
+import java.util.Collections;
 import android.media.MediaMetadataRetriever;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
+@UnstableApi
 public class MainActivity extends Activity {
     private ExoPlayer player;
     private PlayerView preview;
@@ -100,6 +110,8 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams rb = new LinearLayout.LayoutParams(0,dp(54),2f); rb.setMargins(dp(5),0,0,0);
         aiRow.addView(recapButton,rb); root.addView(aiRow);
 
+        addMixControls(root);
+        root.addView(makeButton("🎬 Export Mixed MP4",this::exportMixedVideo),new LinearLayout.LayoutParams(-1,dp(52)));
         recapText = new TextView(this); recapText.setTextColor(0xffe6eaf2); recapText.setTextSize(14);
         recapText.setText("AI recap script and audio status will appear here.");
         ScrollView resultScroll = new ScrollView(this); resultScroll.addView(recapText);
@@ -316,6 +328,105 @@ public class MainActivity extends Activity {
             try(FileOutputStream stream=new FileOutputStream(out)){stream.write(wav);}
             return out.getAbsolutePath();
         }
+    }
+
+
+    private TextView mixSettings;
+    private void addMixControls(LinearLayout root) {
+        TextView h=new TextView(this);h.setText("MIX / SPEED SETTINGS");h.setTextColor(Color.WHITE);h.setTextSize(16);root.addView(h);
+        mixSettings=new TextView(this);mixSettings.setTextColor(0xffcbd5e1);root.addView(mixSettings);
+        addMixSlider(root,"Original Video Volume",35,0,100,v->{originalVolume=v;refreshMixSettings();});
+        addMixSlider(root,"AI Recap Volume",100,0,100,v->{recapVolume=v;refreshMixSettings();});
+        addMixSlider(root,"Video Speed",100,25,200,v->{videoSpeed=v/100f;refreshMixSettings();});
+        addMixSlider(root,"Original Audio Speed",100,50,200,v->{originalAudioSpeed=v/100f;refreshMixSettings();});
+        addMixSlider(root,"AI Recap Audio Speed",100,50,200,v->{recapSpeed=v/100f;refreshMixSettings();});
+        refreshMixSettings();
+    }
+    private interface MixChange { void changed(int value); }
+    private void addMixSlider(LinearLayout root,String name,int initial,int min,int max,MixChange callback) {
+        TextView label=new TextView(this);label.setText(name);label.setTextColor(0xffe6eaf2);root.addView(label);
+        SeekBar bar=new SeekBar(this);bar.setMax(max-min);bar.setProgress(initial-min);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar b,int p,boolean user){if(user)callback.changed(p+min);}
+            public void onStartTrackingTouch(SeekBar b){}
+            public void onStopTrackingTouch(SeekBar b){}
+        });
+        root.addView(bar,new LinearLayout.LayoutParams(-1,dp(30)));
+    }
+    private void refreshMixSettings() {
+        if(mixSettings!=null)mixSettings.setText("Original "+originalVolume+"% | Recap "+recapVolume+"%\\nVideo "+videoSpeed+"x | Original audio "+originalAudioSpeed+"x | Recap "+recapSpeed+"x");
+    }
+    private AudioProcessor gainProcessor(float volume) {
+        final float gain=Math.max(0f,Math.min(1f,volume));
+        return new GainProcessor(new GainProcessor.GainProvider() {
+            public float getGainFactorAtSamplePosition(long samplePosition,int sampleRate){return gain;}
+            public long isUnityUntil(long samplePosition,int sampleRate){return gain==1f?C.TIME_END_OF_SOURCE:C.TIME_UNSET;}
+        });
+    }
+    private AudioProcessor sonicProcessor(float speed) {
+        SonicAudioProcessor processor=new SonicAudioProcessor();
+        processor.setSpeed(speed);processor.setPitch(1f);return processor;
+    }
+    private SpeedProvider fixedSpeed(float speed) {
+        return new SpeedProvider() {
+            public float getSpeed(long presentationTimeUs){return speed;}
+            public long getNextSpeedChangeTimeUs(long timeUs){return C.TIME_END_OF_SOURCE;}
+        };
+    }
+    private void exportMixedVideo() {
+        if(selectedVideo==null){Toast.makeText(this,"အရင် Video ရွေးပါ",Toast.LENGTH_SHORT).show();return;}
+        if(recapFile==null||!recapFile.exists()){Toast.makeText(this,"အရင် AI Recap Voice ထုတ်ပါ",Toast.LENGTH_SHORT).show();return;}
+        recapText.setText("MP4 Export စတင်နေပါတယ်…");
+        executor.execute(()->{
+            try {
+                File source=copyUriToCache(selectedVideo);
+                long sourceDuration=getVideoDurationMs(source);
+                long outputDuration=Math.max(1000L,Math.round(sourceDuration/videoSpeed));
+                long wavDataBytes=Math.max(0,recapFile.length()-44);
+                double recapDuration=wavDataBytes/48000.0;
+                float fitSpeed=recapDuration>0?(float)(recapSpeed*recapDuration/(outputDuration/1000.0)):recapSpeed;
+                fitSpeed=Math.max(0.25f,Math.min(4f,fitSpeed));
+                EditedMediaItem video=new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(source)))
+                    .setRemoveAudio(true).setSpeed(fixedSpeed(videoSpeed)).build();
+                EditedMediaItem originalAudio=new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(source)))
+                    .setRemoveVideo(true)
+                    .setEffects(new Effects(Arrays.asList(sonicProcessor(originalAudioSpeed),gainProcessor(originalVolume/100f)),Collections.emptyList()))
+                    .build();
+                EditedMediaItem recapAudio=new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(recapFile)))
+                    .setRemoveVideo(true)
+                    .setEffects(new Effects(Arrays.asList(sonicProcessor(fitSpeed),gainProcessor(recapVolume/100f)),Collections.emptyList()))
+                    .build();
+                EditedMediaItemSequence videoSequence=EditedMediaItemSequence.withVideoFrom(Collections.singletonList(video));
+                EditedMediaItemSequence originalSequence=EditedMediaItemSequence.withAudioFrom(Collections.singletonList(originalAudio));
+                EditedMediaItemSequence recapSequence=EditedMediaItemSequence.withAudioFrom(Collections.singletonList(recapAudio));
+                Composition composition=new Composition.Builder(videoSequence,new EditedMediaItemSequence[]{originalSequence,recapSequence}).build();
+                File outDir=getExternalFilesDir(Environment.DIRECTORY_MOVIES);if(outDir==null)outDir=getCacheDir();
+                File output=new File(outDir,"VM2_Mixed_"+System.currentTimeMillis()+".mp4");
+                Transformer transformer=new Transformer.Builder(this).addListener(new Transformer.Listener() {
+                    @Override public void onCompleted(Composition c,ExportResult result) {
+                        try {
+                            ContentValues values=new ContentValues();
+                            values.put(MediaStore.Video.Media.DISPLAY_NAME,output.getName());
+                            values.put(MediaStore.Video.Media.MIME_TYPE,"video/mp4");
+                            if(android.os.Build.VERSION.SDK_INT>=29)values.put(MediaStore.Video.Media.RELATIVE_PATH,Environment.DIRECTORY_MOVIES+"/VM2");
+                            Uri destination=getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,values);
+                            if(destination==null)throw new Exception("MediaStore output မဖန်တီးနိုင်ပါ");
+                            try(InputStream in=new FileInputStream(output);OutputStream out=getContentResolver().openOutputStream(destination)) {
+                                byte[] buffer=new byte[65536];int count;while((count=in.read(buffer))!=-1)out.write(buffer,0,count);
+                            }
+                            runOnUiThread(()->recapText.setText("MP4 EXPORT COMPLETED\\nMovies/VM2/"+output.getName()+"\\nVideo speed: "+videoSpeed+"x\\nOriginal volume: "+originalVolume+"%\\nRecap volume: "+recapVolume+"%\\nRecap fit speed: "+String.format(java.util.Locale.US,"%.2f",fitSpeed)+"x"));
+                        } catch(Exception e) {runOnUiThread(()->recapText.setText("MP4 သိမ်းဆည်းမှု မအောင်မြင်ပါ: "+e.getMessage()));}
+                    }
+                    @Override public void onError(Composition c,ExportResult result,ExportException error) {
+                        runOnUiThread(()->recapText.setText("MP4 Export မအောင်မြင်ပါ: "+error.getMessage()));
+                    }
+                }).build();
+                transformer.start(composition,output.getAbsolutePath());
+            } catch(Exception e) {
+                String message=e.getMessage()==null?e.toString():e.getMessage();
+                runOnUiThread(()->recapText.setText("Export မစတင်နိုင်ပါ: "+message));
+            }
+        });
     }
 
     private void togglePlayback(){if(selectedVideo==null){pickVideo();return;}if(player.isPlaying())pausePlayback();else{player.play();playButton.setText("Ⅱ Playing");}}
