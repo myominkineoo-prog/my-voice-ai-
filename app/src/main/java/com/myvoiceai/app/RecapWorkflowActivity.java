@@ -115,10 +115,10 @@ public class RecapWorkflowActivity extends Activity {
         ScrollView quickPanel=new ScrollView(this);quickPanel.setVerticalScrollBarEnabled(true);
         LinearLayout quickColumn=column();quickColumn.setPadding(5,3,5,3);
         Button pick=button("＋ Video",0xFF2869C7),quickSrt=button("＋ SRT",0xFF267A68),quickPlay=button("▶ Play",0xFF344665);
-        for(Button q:new Button[]{pick,quickSrt,quickPlay}){q.setTextSize(11);q.setMinHeight(46);q.setPadding(2,2,2,2);LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-1,-2);qp.bottomMargin=7;quickColumn.addView(q,qp);}
+        for(Button q:new Button[]{pick,quickSrt,quickPlay}){q.setTextSize(12);q.setMinHeight(54);q.setMinimumHeight(54);q.setPadding(3,3,3,3);q.setTextColor(Color.WHITE);q.setTypeface(null,Typeface.BOLD);LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-1,-2);qp.bottomMargin=7;quickColumn.addView(q,qp);}
         pick.setOnClickListener(v->pickVideo());quickSrt.setOnClickListener(v->pickSrt());
         quickPlay.setOnClickListener(v->{if(preview.isPlaying())preview.pause();else preview.start();});
-        quickPanel.addView(quickColumn);LinearLayout.LayoutParams qpp=new LinearLayout.LayoutParams(0,thumbHeight,3f);thumbTools.addView(quickPanel,qpp);
+        quickPanel.addView(quickColumn);LinearLayout.LayoutParams qpp=new LinearLayout.LayoutParams(0,thumbHeight,4f);thumbTools.addView(quickPanel,qpp);
         vp.bottomMargin=10;videoCard.addView(thumbTools);
         videoName=txt("Video မရွေးရသေးပါ",13,0xFFD3DDF0,false);videoCard.addView(videoName);
         gap(videoCard,8);
@@ -198,7 +198,7 @@ public class RecapWorkflowActivity extends Activity {
             if(cur!=null&&cur.moveToFirst()){int i=cur.getColumnIndex(OpenableColumns.DISPLAY_NAME);if(i>=0)name=cur.getString(i);}
         }catch(Exception ignored){}
         videoName.setText("✓  "+name);preview.setVideoURI(videoUri);
-        preview.setOnPreparedListener(mp->{mp.setVolume(0,0);preview.seekTo(1);status.setText("Video အဆင်သင့်ဖြစ်ပါပြီ။ Output ကိုရွေးပါ။");});
+        preview.setOnPreparedListener(mp->{mp.setVolume(0,0);preview.seekTo(1);preview.start();preview.postDelayed(()->{try{if(preview.isPlaying())preview.pause();}catch(Exception ignored){}},450);status.setText("Video Preview အဆင်သင့်ဖြစ်ပါပြီ။ Play ကိုနှိပ်ပြီး ကြည့်နိုင်ပါပြီ။");});
         preview.setOnCompletionListener(mp->preview.seekTo(1));
     }
     private void pickSrt(){
