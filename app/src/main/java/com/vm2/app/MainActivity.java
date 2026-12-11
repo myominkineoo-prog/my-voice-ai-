@@ -19,7 +19,7 @@ public class MainActivity extends Activity{
  controls.addView(btn("＋10 sec",()->vv.seekTo(vv.getCurrentPosition()+10000)),new LinearLayout.LayoutParams(-1,d(52)));
  controls.addView(btn("−10 sec",()->vv.seekTo(Math.max(0,vv.getCurrentPosition()-10000))),new LinearLayout.LayoutParams(-1,d(52)));
  sc.addView(controls);row.addView(sc,new LinearLayout.LayoutParams(0,d(302),1));root.addView(row);setContentView(root);
- vv.setOnPreparedListener(mp->{info.setText("Video ready");play.setText("▶ Play");});vv.setOnCompletionListener(mp->play.setText("▶ Play"));vv.setOnErrorListener((mp,w,e)->{info.setText("Unsupported video. Try MP4 H.264.");return true;});
+ vv.setOnPreparedListener(mp->{info.setText("Video ready • preview loaded");play.setText("▶ Play");vv.seekTo(1);vv.start();new Handler().postDelayed(()->{if(vv!=null&&vv.isPlaying()){vv.pause();vv.seekTo(1);}},180);});vv.setOnCompletionListener(mp->play.setText("▶ Play"));vv.setOnErrorListener((mp,w,e)->{info.setText("Unsupported video. Try MP4 H.264.");return true;});
  }
  void pick(){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("video/*");i.addCategory(Intent.CATEGORY_OPENABLE);i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,7);}
  protected void onActivityResult(int r,int c,Intent data){super.onActivityResult(r,c,data);if(r==7&&c==-1&&data!=null){uri=data.getData();try{getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}info.setText("Loading…");vv.setVideoURI(uri);vv.setMediaController(new MediaController(this));vv.requestFocus();}}
