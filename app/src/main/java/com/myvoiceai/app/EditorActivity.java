@@ -74,9 +74,21 @@ public class EditorActivity extends Activity {
         LinearLayout root=column();root.setPadding(18,16,18,28);
         TextView title=text("MY VOICE AI STUDIO",22,Color.WHITE,true);title.setGravity(Gravity.CENTER);root.addView(title);
         TextView sub=text("MULTI-LAYER VIDEO EDITOR",12,0xFF9EACCA,true);sub.setGravity(Gravity.CENTER);sub.setPadding(0,4,0,14);root.addView(sub);
-        preview=new FrameLayout(this);preview.setBackgroundColor(Color.BLACK);
         int width=getResources().getDisplayMetrics().widthPixels;
-        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,width*9/16);pp.setMargins(0,0,0,8);root.addView(preview,pp);
+        LinearLayout previewRow=new LinearLayout(this);previewRow.setOrientation(0);previewRow.setGravity(Gravity.CENTER_VERTICAL);
+        preview=new FrameLayout(this);preview.setBackgroundColor(Color.BLACK);
+        LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(0,width*9/16,7f);previewRow.addView(preview,vp);
+        ScrollView sideTools=new ScrollView(this);sideTools.setFillViewport(false);sideTools.setVerticalScrollBarEnabled(true);
+        LinearLayout toolColumn=column();toolColumn.setPadding(5,4,5,4);toolColumn.setGravity(Gravity.TOP);
+        Button quickMain=btn("＋ Video");Button quickOverlay=btn("＋ Overlay");Button quickPlay=btn("▶ Play");
+        Button quickTrimIn=btn("IN");Button quickTrimOut=btn("OUT");
+        for(Button q:new Button[]{quickMain,quickOverlay,quickPlay,quickTrimIn,quickTrimOut}){q.setTextSize(11);q.setMinHeight(44);q.setPadding(2,2,2,2);LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(-1,-2);qp.bottomMargin=5;toolColumn.addView(q,qp);}
+        quickMain.setOnClickListener(v->pick(PICK_MAIN));quickOverlay.setOnClickListener(v->pick(PICK_OVERLAY_BASE+overlays.size()));
+        quickPlay.setOnClickListener(v->togglePlayback());
+        quickTrimIn.setOnClickListener(v->{if(mainLayer!=null){trimIn=mainLayer.position();status.setText("Trim IN: "+fmt(trimIn));}});
+        quickTrimOut.setOnClickListener(v->{if(mainLayer!=null){trimOut=mainLayer.position();status.setText("Trim OUT: "+fmt(trimOut));}});
+        sideTools.addView(toolColumn);LinearLayout.LayoutParams stp=new LinearLayout.LayoutParams(0,width*9/16,3f);previewRow.addView(sideTools,stp);
+        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,width*9/16);pp.setMargins(0,0,0,8);root.addView(previewRow,pp);
         heading(root,"01. VIDEO LAYERS");
         Button importMain=btn("＋ မူရင်း Video ထည့်မယ်");
         root.addView(importMain);importMain.setOnClickListener(v->pick(PICK_MAIN));
