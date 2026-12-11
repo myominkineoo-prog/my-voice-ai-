@@ -22,6 +22,9 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.PlayerView;
+import android.media.MediaMetadataRetriever;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 
 public class MainActivity extends Activity {
     private ExoPlayer player;
@@ -33,6 +36,9 @@ public class MainActivity extends Activity {
     private EditText apiKeyField;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private String selectedName = "video";
+    private File recapFile;
+    private int originalVolume=35, recapVolume=100;
+    private float videoSpeed=1f, originalAudioSpeed=1f, recapSpeed=1f;
 
     private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
@@ -162,14 +168,20 @@ public class MainActivity extends Activity {
         executor.execute(()->{
             try{
                 File video=copyUriToCache(selectedVideo);
+                long duration=getVideoDurationMs(video);
+                if(duration<=0)throw new Exception("Video duration unavailable");
+                long targetDuration=Math.max(1000L,Math.round(duration/videoSpeed));
                 JSONObject file=uploadVideo(video,key);
                 String fileName=file.optString("name");
                 String fileUri=file.optString("uri");
                 String mime=file.optString("mimeType","video/mp4");
                 waitForActive(fileName,key);
-                String script=analyzeVideo(fileUri,mime,key,burmese);
+                String script=analyzeVideo(fileUri,mime,key,burmese,targetDuration);
                 runOnUiThread(()->recapText.setText("AI Recap Script\\n\\n"+script+"\\n\\nအသံဖန်တီးနေပါတယ်…"));
-                byte[] wav=makeSpeech(script,key,burmese);
+                byte[] pcm=makeSpeech(script,key,burmese);
+                byte[] wav=wrapPcmAsWav(pcm,24000,1);
+                recapFile=new File(getCacheDir(),"vm2_recap.wav");
+                try(FileOutputStream out=new FileOutputStream(recapFile)){out.write(wav);}
                 String saved=saveAudio(wav,selectedName);
                 runOnUiThread(()->{
                     recapText.setText("AI RECAP COMPLETED\\n\\n"+script+"\\n\\nAudio saved:\\n"+saved+"\\n\\nAudio ကို Music/VM2 Recap folder ထဲမှာ ရှာနိုင်ပါတယ်။");
@@ -227,9 +239,11 @@ public class MainActivity extends Activity {
         throw new Exception("Video processing အချိန်ကြာလွန်းနေပါတယ်။ ပြန်ကြိုးစားပါ");
     }
 
-    private String analyzeVideo(String uri,String mime,String key,boolean burmese)throws Exception{
+    private String analyzeVideo(String uri,String mime,String key,boolean burmese,long targetDurationMs)throws Exception{
         String language=burmese?"natural conversational Burmese (Myanmar language)":"natural fluent English";
-        String prompt="You are an expert short-form video recap writer and audiovisual story analyst. Watch and listen to the ENTIRE supplied video. Understand its actual events, dialogue, topic, mood, chronology and important details, regardless of the source language. Create a compelling, accurate recap in "+language+". Do not translate mechanically. Start with a powerful first-second hook, then tell events in clear chronological order with curiosity, suspense and emotion appropriate to the actual content. Do not invent scenes, facts, dialogue or motives. Do not reveal later events before they happen. Avoid generic filler and repeated phrases. Write narration that sounds natural when spoken aloud. Target about 90 seconds of narration, adjust to the amount of meaningful content. Output ONLY the narration script, no title, no markdown, no timestamps, no stage directions.";
+        double seconds=targetDurationMs/1000.0;
+        int targetWords=(int)Math.max(20,Math.round(seconds*(burmese?2.4:2.35)));
+        String prompt="You are an expert audiovisual recap writer. Watch the ENTIRE video and create an accurate, engaging recap in "+language+". Start with a strong hook, narrate visible events chronologically, never invent details or reveal later events early. STRICT DURATION: target narration is "+String.format(java.util.Locale.US,"%.1f",seconds)+" seconds; aim for approximately "+targetWords+" spoken words/speech units at a natural pace. No filler. Output ONLY narration.";
         JSONObject partFile=new JSONObject().put("file_data",new JSONObject().put("mime_type",mime).put("file_uri",uri));
         JSONObject partText=new JSONObject().put("text",prompt);
         JSONObject body=new JSONObject().put("contents",new JSONArray().put(new JSONObject().put("parts",new JSONArray().put(partText).put(partFile))))
@@ -274,6 +288,17 @@ public class MainActivity extends Activity {
         while((n=in.read(b))!=-1)out.write(b,0,n);in.close();return out.toString("UTF-8");
     }
 
+    private long getVideoDurationMs(File file)throws Exception{
+        MediaMetadataRetriever r=new MediaMetadataRetriever();
+        try{r.setDataSource(file.getAbsolutePath());String d=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);return d==null?0:Long.parseLong(d);}finally{r.release();}
+    }
+    private byte[] wrapPcmAsWav(byte[] pcm,int sampleRate,int channels){
+        int n=pcm.length;ByteBuffer b=ByteBuffer.allocate(44+n).order(ByteOrder.LITTLE_ENDIAN);
+        b.put(new byte[]{'R','I','F','F'});b.putInt(36+n);b.put(new byte[]{'W','A','V','E'});b.put(new byte[]{'f','m','t',' '});
+        b.putInt(16);b.putShort((short)1);b.putShort((short)channels);b.putInt(sampleRate);
+        b.putInt(sampleRate*channels*2);b.putShort((short)(channels*2));b.putShort((short)16);
+        b.put(new byte[]{'d','a','t','a'});b.putInt(n);b.put(pcm);return b.array();
+    }
     private String saveAudio(byte[] wav,String source)throws Exception{
         String base=source.replaceAll("\\.[^.]+$","").replaceAll("[^A-Za-z0-9_-]","_");
         String name="VM2_Recap_"+base+"_"+System.currentTimeMillis()+".wav";
